@@ -76,7 +76,6 @@ DPCMTurboLoop_Reload_DI:
 	ld	bc, (ActiveSample+sActiveSample.startLength)
 
 	; Set initial ROM bank ...
-	ei
 	ld	a, (ActiveSample+sActiveSample.startBank)
 	rst	SetBank
 
@@ -97,7 +96,7 @@ DPCMTurboLoop_Reload_DI:
 	; Initial buffer fill
 	ldi							; 16+3.3*
 	ld	d, SampleBuffer>>8				; 7	fix `d` in case of carry from `e`
-	jp	po, DPCMTurboLoop_NormalPhase.ReadAheadExhausted_DI ; 10	if bc == 0, branch
+	jp	po, DPCMTurboLoop_NormalPhase.ReadAheadExhausted_DI	; 10	if bc == 0, branch
 
 
 DPCMTurboLoop_NormalPhase_NoCycleStealing:
@@ -134,12 +133,13 @@ DPCMTurboLoop_NormalPhase:
 .ReadAheadFull:
 	; Spend 111 + 7* cycles here in total (we cannot handle "read-ahead" now)
 
-	; Sync block (pre playback)
+	; Sync block, emulates cycle stealing (pre playback)
+	; FIXME: This should've been moved to second sync block on real hardware
 	nop							; 4
 	nop							; 4
-	di							; 4
 
 	; Decode and play nibble 0 from the sample buffer
+	di							; 4
 	PlaybackDPCMTurbo_Run_Nibble0_DI			; 41	af <=> af', de' <=> hl'
 
 	; Sync block (post-playback)
@@ -166,7 +166,6 @@ DPCMTurboLoop_NormalPhase:
 	; interrupts for longer than that. Missing VBlank may mess up
 	; "DMA protection" (avoiding ROM access during VBlank)
 	ei							; 4
-	ld	d, SampleBuffer>>8				; 7	fix after `ldi`
 
 	; Are we done playing?
 	ld	a, (CurrentBank)
@@ -183,20 +182,20 @@ DPCMTurboLoop_DrainPhase:
 	; Decode and play nibble 0 from the sample buffer + drain check
 	PlaybackDPCMTurbo_Run_Draining_Nibble0	e, .Drained_EXX_DI	; 60/24
 
-	; Waste 36 cycles
+	; Waste 48 cycles
 	; WARNING! Do not enable interrupts between Nibble 0 and Nibble 1 playback
 	nop							; 4
 	push	hl						; 11
 	add	hl, hl						; 11	WARNING! Trashes `f`
 	pop	hl						; 10
+	inc	hl						; 6
+	dec	hl						; 6
 
 	; Decode and play nibble 1 from the sample buffer
 	PlaybackDPCMTurbo_Run_Draining_Nibble1			; 42
 
-	; Waste 40 cycles
+	; Waste 28 cycles
 	ei							; 4
-	inc	hl						; 6
-	dec	hl						; 6
 	inc	hl						; 6
 	dec	hl						; 6
 	jr	DPCMTurboLoop_DrainPhase			; 12
@@ -224,7 +223,6 @@ DPCMTurboLoop_DrainPhase:
 ; --------------------------------------------------------------
 DPCMTurboLoop_NormalPhase_LoadNextBank:
 	; Prepare next bank id
-	ld	a, (CurrentBank)
 	inc	a
 
 	; Setup sample source and length
@@ -239,7 +237,7 @@ DPCMTurboLoop_NormalPhase_LoadNextBank:
 	rst	SetBank2
 
 	; Jump back to playback loop where we left off...
-	; TODO: Make sure lack of "readahead buffer full" check won't cause issues (it shouldn't)
+	; TODO: Make sure lack of "readahead buffer full" check won't cause issues
 	jp	DPCMTurboLoop_NormalPhase
 
 ; --------------------------------------------------------------
