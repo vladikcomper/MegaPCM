@@ -96,7 +96,7 @@ DPCMTurboLoop_Reload_DI:
 	; Initial buffer fill
 	ldi							; 16+3.3*
 	ld	d, SampleBuffer>>8				; 7	fix `d` in case of carry from `e`
-	jp	po, DPCMTurboLoop_NormalPhase.ReadAheadExhausted_DI	; 10	if bc == 0, branch
+	jp	po, DPCMTurboLoop_NormalPhase.ReadAheadExhausted2_DI	; 10	if bc == 0, branch
 
 
 DPCMTurboLoop_NormalPhase_NoCycleStealing:
@@ -124,6 +124,9 @@ DPCMTurboLoop_NormalPhase:
 
 	; WARNING! Make sure no more than 170 cycles have passed since interrupts were disabled
 	ei							; 4
+	; WARNING: If VBlank interrupt occurs here and VBlank phase fully drains the buffer
+	; it's not safe to proceed and play next samples from the buffer
+	; FIX: Don't let VBlank fully drain the buffer
 	PlaybackDPCMTurbo_ChkReadaheadOk	e, d, DPCMTurboLoop_NormalPhase	; 18
 
 	; Total "DPCMTurboLoop_NormalPhase" cycles: ~175 + 7*
@@ -161,6 +164,7 @@ DPCMTurboLoop_NormalPhase:
 	PlaybackDPCMTurbo_Run_Nibble1_EXAF_DI			; 42	af <=> af', de' <=> hl'
 	; Can use `af` now
 
+.ReadAheadExhausted2_DI:
 	; NOTE: Enabling interrupts so we don't miss VBlank if it fires.
 	; Initial VBlank trigger lasts ~171 cycles, so we shouldn't disable
 	; interrupts for longer than that. Missing VBlank may mess up
