@@ -52,6 +52,11 @@ const uint8_t sample_dpcm_8_output[] = { 0x80, 0x81, 0x81, 0x82, 0x82, 0x81, 0x8
 const uint8_t sample_dpcm_16[] = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
 const uint8_t sample_dpcm_16_output[] = { 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80 };
 
+const uint8_t sample_dpcm_hq_4[] = { 0x00, 0x01, 0x01 };
+const uint8_t sample_dpcm_hq_4_output[] = { 0x80, 0x81, 0x81, 0x82 };
+const uint8_t sample_dpcm_hq_8[] = { 0x00, 0x01, 0x01, 0x09, 0x09 };
+const uint8_t sample_dpcm_hq_8_output[] = { 0x80, 0x81, 0x81, 0x82, 0x82, 0x81, 0x81, 0x80 };
+
 const uint8_t kick_dpcm[] = { 0x90, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
 							  0x00, 0x91, 0x3b, 0xc7, 0xfd, 0x52, 0xdd, 0x53, 0xbf, 0x7d, 0x0f, 0x76,
 							  0xed, 0x7e, 0xfe, 0x8d, 0x64, 0xee, 0x77, 0xe9, 0x6e, 0x65, 0x3d, 0x54,
@@ -365,6 +370,8 @@ void runTest(
 
 	fprintf(stderr, "\n# Testing sample: type=%02X, size=%ld, startOffset=%X, pitch=%02X...\n", sampleTypeAndFlags, sampleSize, startOffsetInROM, pitch);
 
+	assert((startOffsetInROM & 0x1) == 0);	/* Start offset must be even */
+
 	/* Setup callbacks */
 	context->onReadByte = &runTest_ReadByteCallback;
 	context->onWriteByte = &runTest_WriteByteCallback;
@@ -383,16 +390,28 @@ void runTest(
 	sampleInput->flags = (1<<Z_MPCM_FLAGS_SAMPLE) | sampleTypeAndFlags;
 	sampleInput->pitch = pitch;
 	sampleInput->startBank = startOffsetInROM >> 15;
-	sampleInput->startOffset = 0x8000 | (startOffsetInROM & 0x7FFE);
+	sampleInput->startOffset = 0x8000 | (startOffsetInROM & 0x7FFF);
 	sampleInput->endBank = (startOffsetInROM + sampleSize) >> 15;
-	sampleInput->endOffset = 0x8000 | ((startOffsetInROM + sampleSize) & 0x7FFE);
+	sampleInput->endOffset = 0x8000 | ((startOffsetInROM + sampleSize) & 0x7FFF);
+
+	const uint8_t sampleType = sampleTypeAndFlags & Z_MPCM_MASK_TYPE;
+
+	/* Auto-align PCM offsets on even address */
+	if ((sampleType == Z_MPCM_TYPE_PCM) || (sampleType == Z_MPCM_TYPE_PCM_TURBO)) {
+		sampleInput->startOffset &= 0xFFFE;
+		sampleInput->endOffset &= 0xFFFE;
+	}
+
+	/* Skip over table id in DPCM-HQ streams */
+	else if ((sampleType == Z_MPCM_TYPE_DPCM_HQ) || (sampleType == Z_MPCM_TYPE_DPCM_HQ_TURBO)) {
+		sampleInput->startOffset += 1;
+	}
 
 	/* Clear sample buffer to catch buffer overruns */
 	memset(&context->programRAM[Z_MPCM_SampleBuffer], 0, 0x100);
 
 	/* Setup playback emulation state */
-	const uint8_t sampleType = sampleTypeAndFlags & Z_MPCM_MASK_TYPE;
-	bool is_dpcm_sample = (sampleType == Z_MPCM_TYPE_DPCM) || (sampleType == Z_MPCM_TYPE_DPCM_TURBO) || (sampleType == Z_MPCM_TYPE_DPCM_HQ) || (sampleTypeAndFlags == Z_MPCM_TYPE_DPCM_HQ_TURBO);
+	const bool is_dpcm_sample = (sampleType == Z_MPCM_TYPE_DPCM) || (sampleType == Z_MPCM_TYPE_DPCM_TURBO) || (sampleType == Z_MPCM_TYPE_DPCM_HQ) || (sampleTypeAndFlags == Z_MPCM_TYPE_DPCM_HQ_TURBO);
 	EmulatedPlaybackState playbackState = {
 		.pos = 0,
 		.length = sampleSize * (is_dpcm_sample ? 2 : 1),
@@ -470,6 +489,9 @@ int main(int argc, char * argv[]) {
 	runTest(context, Z_MPCM_TYPE_DPCM, sample_dpcm_8, sample_dpcm_8_output, sizeof(sample_dpcm_8), 0, 0xFF);
 	runTest(context, Z_MPCM_TYPE_DPCM, sample_dpcm_16, sample_dpcm_16_output, sizeof(sample_dpcm_16), 0, 0xFF);
 
+	runTest(context, Z_MPCM_TYPE_DPCM_HQ, sample_dpcm_hq_4, sample_dpcm_hq_4_output, sizeof(sample_dpcm_hq_4), 0, 0xFF);
+	runTest(context, Z_MPCM_TYPE_DPCM_HQ, sample_dpcm_hq_8, sample_dpcm_hq_8_output, sizeof(sample_dpcm_hq_8), 0, 0xFF);
+
 	runTest(context, Z_MPCM_TYPE_DPCM_TURBO, sample_dpcm_4, sample_dpcm_4_output, sizeof(sample_dpcm_4), 0, 0xFF);
 	runTest(context, Z_MPCM_TYPE_DPCM_TURBO, sample_dpcm_8, sample_dpcm_8_output, sizeof(sample_dpcm_8), 0, 0xFF);
 	runTest(context, Z_MPCM_TYPE_DPCM_TURBO, sample_dpcm_16, sample_dpcm_16_output, sizeof(sample_dpcm_16), 0, 0xFF);
@@ -506,9 +528,13 @@ int main(int argc, char * argv[]) {
 
 	runTest(context, Z_MPCM_TYPE_DPCM, sample_dpcm_4, sample_dpcm_4_output, sizeof(sample_dpcm_4), 0x7FFE, 0xFF);
 	runTest(context, Z_MPCM_TYPE_DPCM, sample_dpcm_8, sample_dpcm_8_output, sizeof(sample_dpcm_8), 0x7FFE, 0xFF);
+	runTest(context, Z_MPCM_TYPE_DPCM_HQ, sample_dpcm_hq_4, sample_dpcm_hq_4_output, sizeof(sample_dpcm_hq_4), 0x7FFE, 0xFF);
+	runTest(context, Z_MPCM_TYPE_DPCM_HQ, sample_dpcm_hq_8, sample_dpcm_hq_8_output, sizeof(sample_dpcm_hq_8), 0x7FFE, 0xFF);
 
 	runTest(context, Z_MPCM_TYPE_DPCM_TURBO, sample_dpcm_4, sample_dpcm_4_output, sizeof(sample_dpcm_4), 0x7FFE, 0xFF);
 	runTest(context, Z_MPCM_TYPE_DPCM_TURBO, sample_dpcm_8, sample_dpcm_8_output, sizeof(sample_dpcm_8), 0x7FFE, 0xFF);
+	runTest(context, Z_MPCM_TYPE_DPCM_HQ_TURBO, sample_dpcm_hq_4, sample_dpcm_hq_4_output, sizeof(sample_dpcm_hq_4), 0x7FFE, 0xFF);
+	runTest(context, Z_MPCM_TYPE_DPCM_HQ_TURBO, sample_dpcm_hq_8, sample_dpcm_hq_8_output, sizeof(sample_dpcm_hq_8), 0x7FFE, 0xFF);
 
 	runTest(context, Z_MPCM_TYPE_DPCM, kick_dpcm, kick_dpcm_output, sizeof(kick_dpcm), 0x7FFE, 0xFF);
 	runTest(context, Z_MPCM_TYPE_DPCM_TURBO, kick_dpcm, kick_dpcm_output, sizeof(kick_dpcm), 0x7F00, 0xFF);
