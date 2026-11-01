@@ -154,6 +154,7 @@ size_t Z80VM_EmulateSubroutine(Z80VM_Context *context, uint16_t pc, size_t maxCy
 
 size_t Z80VM_EmulateTVFrame(Z80VM_Context *context, size_t prevFrameOvershootCycles) {
 	size_t cycles_emulated = 0;
+	static size_t frame = 0;
 
 	const size_t int_signal_start_cycles = (context->VPDRegion == NTSC ? 51006 : 50930) - prevFrameOvershootCycles;
 	const size_t int_signal_end_cycles = int_signal_start_cycles + 172;
@@ -182,11 +183,12 @@ size_t Z80VM_EmulateTVFrame(Z80VM_Context *context, size_t prevFrameOvershootCyc
 		cycles_emulated += interrupt_enter_cycles;
 	}
 	else {
-		fprintf(stderr, "WARNING! Interrupt missed\n");
+		fprintf(stderr, "WARNING! Interrupt missed on frame %ld\n", frame);
 	}
 
 	/* Emulate the rest of the frame */
 	cycles_emulated += Z80VM_Emulate(context, frame_end_cycles - cycles_emulated);
+	frame += 1;
 
 	/* Return "overshoot" cycles for the next `Z80VM_EmulateTVFrame` call */
 	return cycles_emulated - frame_end_cycles;
