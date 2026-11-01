@@ -11,8 +11,12 @@
 ;
 ; - `SomeLabel_EXX` - routine expects alternative regiters
 ;	(`exx` must be executed before calling or jumping to it)
-; - `SomeLabel_EXAF` - routine expects af and af` to be swapped
+; - `SomeLabel_EXAF` - routine expects af and af' to be swapped
 ;	(`ex af, af'` must be run before calling or jumping)
+; - `SomeLabel_EXHL` - routine expects hl and de to be swapped
+;	(`ex de, hl` must be run before calling or jumping)
+; - `SomeLabel_EXHLA` - routine expects hl' and de' to be swapped
+;	(`exx : ex de, hl : exx` must be run before calling or jumping)
 ; - `SomeLabel_DI` - routine expects interrupts to be disabled
 ;	(`di` must be executed before calling or jumping to it)
 ; - `SomeLabel_NR` - routine is a NO RETURN
@@ -21,7 +25,8 @@
 
 	include	'vars.asm'
 	include	'trace.asm'			; trace support for Z80VM
-	include	'playback.asm'			; normal mode playback macros
+	include	'playback-pcm.asm'		; normal mode playback macros for PCM streams
+	include	'playback-dpcm.asm'		; normal mode playback macros for DPCM streams
 	include	'playback-pcm-turbo.asm'	; "Turbo" mode playback macros for PCM streams
 	include	'playback-dpcm-turbo.asm'	; "Turbo" mode playback macros for DPCM streams
 
@@ -98,10 +103,12 @@ Driver_Start:
 	include	'vblank.asm'
 
 ; --------------------------------------------------------------
-; Misc. modules (Part 1)
+; Modules
 ; --------------------------------------------------------------
 
 	include 'process-command-input-2.asm'
+	include	'play-sample.asm'
+	include	'load-dpcm-table.asm'
 
 ; --------------------------------------------------------------
 ; Mega PCM loops (Part 1)
@@ -111,7 +118,6 @@ Driver_Start:
 	include	'loop-pause.asm'
 	include	'loop-pcm.asm'
 	include	'loop-pcm-turbo.asm'
-	include	'loop-dpcm.asm'
 
 ; --------------------------------------------------------------
 ; Mega PCM buffers and tables (aligned on 256-byte boundaries)
@@ -186,14 +192,8 @@ VolumeTables:
 ; Mega PCM loops (Part 2)
 ; --------------------------------------------------------------
 
+	include	'loop-dpcm.asm'
 	include	'loop-dpcm-turbo.asm'
-
-; --------------------------------------------------------------
-; Misc. modules (Part 2)
-; --------------------------------------------------------------
-
-	include	'play-sample.asm'
-	include	'load-dpcm-table.asm'
 
 	; FIXME: Extend address space to 1FFFh, fill the RAM
 Driver_End:

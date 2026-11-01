@@ -299,8 +299,11 @@ uint8_t emulateSamplePlayback(Z80VM_Context * context) {
 	uint8_t sample = playbackState->referenceSamples[playbackState->pos];
 
 	/* Apply pitch */
+	/* NOTE: Since Mega PCM 2.2 DPCM(-HQ) loop just skips pitched samples, so we don't need to emulate pitch */
 	const uint8_t sampleType = playbackState->flags & Z_MPCM_MASK_TYPE;
 	if ((sampleType == Z_MPCM_TYPE_PCM_TURBO) 
+		|| (sampleType == Z_MPCM_TYPE_DPCM)
+		|| (sampleType == Z_MPCM_TYPE_DPCM_HQ)
 		|| (sampleType == Z_MPCM_TYPE_DPCM_TURBO)
 		|| (sampleType == Z_MPCM_TYPE_DPCM_HQ_TURBO)
 		|| ((uint16_t)playbackState->pitchCounter + (uint16_t)playbackState->pitch >= 0x100)

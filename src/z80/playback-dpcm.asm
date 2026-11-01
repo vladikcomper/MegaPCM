@@ -3,7 +3,7 @@
 ; -----------------------------------------------------------------------------
 ; Mega PCM 2.2
 ;
-; Inline functions for sample playback
+; Inline functions for DPCM playback
 ; -----------------------------------------------------------------------------
 ; (c) 2023-2026, Vladikcomper
 ; -----------------------------------------------------------------------------
@@ -12,31 +12,32 @@
 ; Initializes playback registers
 ; -----------------------------------------------------------------------------
 ; ARGUMENTS:
-;	readaheadPtr	- Initial readahead buffer pointer
+;	readaheadPtr - Initial readahead buffer pointer
+;	dpcmDecodeTablesPtr - DPCM decode tables pointer
 ; 
 ; OUTPUT:
+;	iyh	= Pitch counter
 ;	iyl	= Pitch
-;	a'	= Pitch counter
-;	bc'	= Volume table
-;	de'	= YM Port 0 data
+;	af'	= Initial sample
+;	bc'	= Volume table ptr
+;	de'	= DPCM decode tables pointer
 ;	hl'	= Playback position (in SampleBuffer)
-;
-; USES:
-;	af, Shadow registers
 ; -----------------------------------------------------------------------------
 
-	macro	Playback_Init_DI readaheadPtr
+	macro	PlaybackDPCM_Init_DI readaheadPtr, dpcmDecodeTablesPtr
 	exx					; 4
 	ex	af, af'				; 4
-	xor	a				; 4	a' = 0
+	ld	a, 80h				; 7	a' = initial sample
 	ex	af, af'				; 4
-	Playback_LoadVolume_EXX			; 45	bc = volume table
-	Playback_LoadPitch			; 21	iyl = pitch
-	ld	hl, readaheadPtr		; 10	hl = readaheadPtr
-	ld	de, YM_Port0_Data		; 10	de = YM_Port0_Data
+	ld	iyh, 00h			; 8	iyh = pitch counter
+	PlaybackDPCM_LoadVolume_EXX		; 45	bc = volume table
+	PlaybackDPCM_LoadPitch			; 21	iyl = pitch
+	ld	de, dpcmDecodeTablesPtr		; 10	de' = dpcmDecodeTablesPtr
+	ld	hl, readaheadPtr		; 10	hl' = readaheadPtr
 	exx					; 4
-	; Cycles: 106
+	; Cycles: 117
 	endm
+
 
 ; -----------------------------------------------------------------------------
 ; Loads playback pitch
@@ -48,24 +49,11 @@
 ;	a
 ; -----------------------------------------------------------------------------
 
-	macro	Playback_LoadPitch
+	macro	PlaybackDPCM_LoadPitch
 	ld	a, (ActiveSample+sActiveSample.pitch)	; 13
 	ld	iyl, a					; 8
 	; Cycles: 21
 	endm
-
-; -----------------------------------------------------------------------------
-; Sets pitch to zero and effectively pauses playback
-; -----------------------------------------------------------------------------
-; OUTPUT:
-;	iyl	= Pitch value
-; -----------------------------------------------------------------------------
-
-	macro	Playback_ResetPitch
-	ld	iyl, 00h			; 11
-	; Cycles: 11
-	endm
-
 
 ; -----------------------------------------------------------------------------
 ; Loads playback volume
@@ -77,7 +65,7 @@
 ;	af, Shadow registers
 ; -----------------------------------------------------------------------------
 
-	macro	Playback_LoadVolume_EXX
+	macro	PlaybackDPCM_LoadVolume_EXX
 	ld	bc, (ActiveSample+sActiveSample.volumeInputPtr)	; 20
 	ld	a, (bc)						; 7
 	and	0Fh						; 7
@@ -86,138 +74,152 @@
 	; Cycles: 45
 	endm
 
+
 ; -----------------------------------------------------------------------------
 ; Executes playback tick/iteration in "normal" mode (playback + readahead)
 ; -----------------------------------------------------------------------------
-; INPUT:
-;	iyl	= Pitch value
+; WARNING! This doesn't check if playback and readhead pointers clash!
+; Make sure to buffer at least 2 samples ahead of time before calling this!
 ;
-; OUTPUT:
-;	af	= buffer position
-;
-; USES:
-;	af, Shadow registers
+; WARNING! You cannot touch `a` register in-between _Nibble0/_Nibble1 calls!
 ; -----------------------------------------------------------------------------
 
-	macro	Playback_Run_DI
+	macro	PlaybackDPCM_Run_Nibble0_DI
 	exx					; 4
-	ld	c, (hl)				; 7	load sample
+	ld	e, (hl)				; 7	e' = DPCM byte
+	ex	af, af'				; 4	a = previous sample
+	ex	de, hl				; 4
+	add	a, (hl)				; 7	a' = current sample
+	inc	h				; 4	use nibble 1 decode table next
+	ld	c, a				; 4
+	ex	af, af'				; 4
 	ld	a, (bc)				; 7	apply volume
-	ld	(de), a				; 7	send it to YM
-	ex	af, af'				; 4
-	add	iyl				; 8	should we apply pitch?
-	jr	nc, .playback_NoPitch		; 7/12	if not, branch
-	inc	l				; 4	advance playback pointer
-.playback_NoPitch:
-	ex	af, af'				; 4
-	ld	a, l				; 4	a = buffer position
+	ld	(YM_Port0_Data), a		; 13	send to YM
+	ld	a, iyh				; 8
+	add	iyl				; 8
 	exx					; 4
-	; Cycles: 60-61 (playback)
+	; Cycles: 78
 	endm
 
 ; -----------------------------------------------------------------------------
 
-	; "DPCM" version, assumes `bc` being one sample behind
-	macro	Playback_Run_DI2
+	macro	PlaybackDPCM_Run_Nibble1_DI
 	exx					; 4
-	ld	c, (hl)				; 7	load sample
+	ex	af, af'				; 4	a = previous sample
+	add	a, (hl)				; 7	a' = current sample
+	dec	h				; 4	use nibble 0 decode table next
+	inc	e				; 4	next buffer pos
+	ld	c, a				; 4
+	ex	af, af'				; 4
+	add	iyl				; 8	apply pitch
+	ld	iyh, a				; 8
 	ld	a, (bc)				; 7	apply volume
-	ld	(de), a				; 7	send it to YM
-	ld	a, l				; 4	a = buffer position
-	ex	af, af'				; 4
-	add	iyl				; 8	should we apply pitch?
-	jr	nc, .playback_NoPitch		; 7/12	if not, branch
-	inc	l				; 4	advance playback pointer
-.playback_NoPitch:
-	ex	af, af'				; 4
+	ld	(YM_Port0_Data), a		; 13	send to YM
+	ex	de, hl				; 4
+	ld	a, l				; 4	a = buffer pos
 	exx					; 4
-	; Cycles: 60-61 (playback)
+	; Cycles: 79
 	endm
+
+; -----------------------------------------------------------------------------
+; Updates pitch only (and sets Carry flag), but skips sending a sample
+; -----------------------------------------------------------------------------
+; NOTE:
+;	This is used in "skip sample" branches.
+; -----------------------------------------------------------------------------
+
+	macro	PlaybackDPCM_Run_PitchOnly
+	exx					; 4
+	ld	a, iyh				; 8
+	add	iyl				; 8
+	ld	iyh, a				; 8
+	exx					; 4
+	; Cycles: 32
+	endm
+
+; -----------------------------------------------------------------------------
+
+	macro	PlaybackDPCM_Run_PitchAndGetPos
+	exx					; 4
+	ld	a, iyh				; 8
+	add	iyl				; 8
+	ld	iyh, a				; 8
+	ld	a, l				; 4	a = buffer pos
+	exx					; 4
+	; Cycles: 36
+	endm
+
 
 ; -----------------------------------------------------------------------------
 ; Checks whether readahead buffer can accept more samples
-; Should be used after `Playback_Run_DI`
+; Should be used after `PlaybackDPCM_Run_Nibble1_DI`
 ; -----------------------------------------------------------------------------
 ; ARGUMENTS:
 ;	regReadAheadPtrLow - Low byte of readahead position (c, e, l)
 ;	regValue05h - register that contains value of 05h
-;	locReadaheadOk - location to jump if readahead isn't full
 ;
 ; INPUT:
-;	af	= buffer position
+;	a	= buffer position
 ;
 ; USES:
 ;	af, Shadow registers
 ; -----------------------------------------------------------------------------
 
-	macro	Playback_ChkReadaheadOk	regReadAheadPtrLow, regValue05h, locReadaheadOk
+	macro	PlaybackDPCM_ChkReadahead	regReadAheadPtrLow, regValue05h
 	sub	regReadAheadPtrLow		; 4	a = buffer position - regReadAheadPtrLow
 	sub	regValue05h			; 4	a = buffer position - regReadAheadPtrLow - 5
-@.chkReadahead_sm1:		; points to self-modifying code (allows to overwrite `locReadaheadOk` for cycle calibration)
-	jp	nc, locReadaheadOk 		; 10	if (buffer position - regReadAheadPtrLow <= 5), then read ahead is ok
-	; Cycles: 18
+	; Cycles: 8
 	endm
 
 ; -----------------------------------------------------------------------------
 ; Executes playback tick/iteration in "draining" mode
 ; -----------------------------------------------------------------------------
+; WARNING! You cannot touch `a` register in-between _Nibble0/_Nibble1 calls!
+; -----------------------------------------------------------------------------
 ; ARGUMENTS:
 ;	regReadAheadPtrLow - Low byte of readahead position (c, e, l)
 ;	locDrained_EXX - location to jump if drained (exx in effect!)
 ;
-; INPUT:
-;	iyl	= Pitch value
-;
 ; USES:
 ;	af, Shadow registers
 ; -----------------------------------------------------------------------------
 
-	macro	Playback_Run_Draining	regReadAheadPtrLow, locDrained_EXX
+	macro	PlaybackDPCM_Run_Draining_Nibble0	regReadAheadPtrLow, locDrained_EXX
 	ld	a, regReadAheadPtrLow		; 4	a = read ahead position
 	exx					; 4
 	cp	l				; 4
 	jr	z, locDrained_EXX		; 7/12
-	ld	c, (hl)				; 7	load sample
+	ld	e, (hl)				; 7	e' = DPCM byte
+	ex	af, af'				; 4	a = previous sample
+	ex	de, hl				; 4
+	add	a, (hl)				; 7	a' = current sample
+	inc	h				; 4	use nibble 1 decode table next
+	ld	c, a				; 4
+	ex	af, af'				; 4
 	ld	a, (bc)				; 7	apply volume
-	ld	(de), a				; 7	send it to YM
-	ex	af, af'				; 4
-	add	iyl				; 8	should we apply pitch?
-	jr	nc, .playback_NoPitch		; 7/12	if not, branch
-	inc	l				; 4	advance playback pointer
-.playback_NoPitch:
-	ex	af, af'				; 4
+	ld	(YM_Port0_Data), a		; 13	send to YM
+	ld	a, iyh				; 8
+	add	iyl				; 8
 	exx					; 4
-	; Total cycles: 71-72 (playback), 24 (drained)
+	; Total cycles: 93 (playback), 24 (drained)
 	endm
 
 ; -----------------------------------------------------------------------------
-; Executes playback tick/iteration in "draining" mode (no-sync version)
-; -----------------------------------------------------------------------------
-; ARGUMENTS:
-;	regReadAheadPtrLow - Low byte of readahead position (c, e, l)
-;
-; OUTPUT:
-;	iyl	= Pitch value
-;
-; USES:
-;	af, Shadow registers
-; -----------------------------------------------------------------------------
 
-	macro	Playback_Run_Draining_NoSync	regReadAheadPtrLow
-	ld	a, regReadAheadPtrLow		; 4	a = read ahead position
+	; Decoding the second nibble from the same buffer doesn't need a drained check
+	macro	PlaybackDPCM_Run_Draining_Nibble1
 	exx					; 4
-	cp	l				; 4
-	jr	z, .playback_Drained		; 7/12
-	ld	c, (hl)				; 7	load sample
+	ex	af, af'				; 4	a = previous sample
+	add	a, (hl)				; 7	a' = current sample
+	dec	h				; 4	use nibble 0 decode table next
+	inc	e				; 4	next buffer pos
+	ld	c, a				; 4
+	ex	af, af'				; 4
+	add	iyl				; 8	apply pitch
+	ld	iyh, a				; 8
 	ld	a, (bc)				; 7	apply volume
-	ld	(de), a				; 7	send it to YM
-	ex	af, af'				; 4
-	add	iyl				; 8	should we apply pitch?
-	jr	nc, .playback_NoPitch		; 7	if not, branch
-	inc	l				; 4	advance playback pointer
-.playback_NoPitch:
-	ex	af, af'				; 4
-.playback_Drained:
+	ld	(YM_Port0_Data), a		; 13	send to YM
+	ex	de, hl				; 4
 	exx					; 4
-	; Total cycles: 71-72 (playback), 28 (drained)
+	; Cycles: 75
 	endm
