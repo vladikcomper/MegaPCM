@@ -45,7 +45,7 @@ def main():
 	# Get command-line arguments
 	args = getArgs()
 
-	SymbolEntry = NamedTuple('SymbolEntry', label=str, offset=int)
+	SymbolEntry = NamedTuple('SymbolEntry', [("label",str), ("offset",int)])
 	symbols: List[SymbolEntry] = []
 
 	# Step 1: Read input file into `symbols` ...
