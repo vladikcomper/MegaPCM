@@ -241,6 +241,10 @@ void MPCM_SetSFXVolume(Z80VM_Context * context, uint8_t volume) {
 	context->programRAM[Z_MPCM_SFXVolumeInput] = volume;
 }
 
+void MPCM_SetActiveSamplePitch(Z80VM_Context * context, uint8_t pitch) {
+	context->programRAM[Z_MPCM_ActiveSamplePitch] = pitch;
+}
+
 void MPCM_WaitForInitialization(Z80VM_Context * context) {
 	/* Mega PCM shouldn't take longer than this to initialize */
 	const size_t MAX_FRAMES_FOR_INIT = 4;
