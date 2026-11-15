@@ -15,7 +15,7 @@
 ; -----------------------------------------------------------------------------
 ; WARNING: Avoid using `de`/`bc` here, even if pushed to the stack!
 ;
-; These reigsters are shared between VBlank and normal routines in PCM and DPCM
+; These registers are shared between VBlank and normal routines in PCM and DPCM
 ; playback. If VBlank occurs in the middle of this routine, `de`/`bc` shouldn't
 ; be tampered with! It's unwanted to disable interrupts for longer than 171
 ; cycles either, as we may miss Vlank and mess up "DMA protection".

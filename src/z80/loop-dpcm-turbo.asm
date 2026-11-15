@@ -113,13 +113,15 @@ DPCMTurboLoop_NormalPhase:
 	; Fill "read ahead" buffer (2 bytes)
 	ldi							; 16+3.3*
 	ld	d, SampleBuffer>>8				; 7	fix `d` in case of carry from `e`
+	; WARNING! This jump causes Nibble1 out be decoded too early!
+	; Consider extending this subroutine to skip some cycles
 	jp	po, .ReadAheadExhausted_DI			; 10	if bc == 0, branch
 	ldi							; 16+3.3*
 	ld	d, SampleBuffer>>8				; 7	fix `d` in case of carry from `e`
 	jp	po, .ReadAheadExhausted_DI			; 10	if bc == 0, branch
 
 .Playback_Nibble1_DI:
-	; Decode and play nibble 1 from the sample buffer
+	; Decode and play Nibble 1 from the sample buffer
 	PlaybackDPCMTurbo_Run_Nibble1_EXAF_DI			; 42	af <=> af', de' <=> hl'
 
 	; WARNING! Make sure no more than 170 cycles have passed since interrupts were disabled
@@ -129,7 +131,7 @@ DPCMTurboLoop_NormalPhase:
 	; FIX: Don't let VBlank fully drain the buffer
 	PlaybackDPCMTurbo_ChkReadaheadOk	e, d, DPCMTurboLoop_NormalPhase	; 18
 
-	; Total "DPCMTurboLoop_NormalPhase" cycles: ~175 + 7*
+	; Total "DPCMTurboLoop_NormalPhase" cycles: ~175 + 7* (per 2 samples)
 	; *) additional cycles lost due to M68K bus access on average
 
 ; --------------------------------------------------------------
@@ -141,7 +143,7 @@ DPCMTurboLoop_NormalPhase:
 	nop							; 4
 	nop							; 4
 
-	; Decode and play nibble 0 from the sample buffer
+	; Decode and play Nibble 0 from the sample buffer
 	di							; 4
 	PlaybackDPCMTurbo_Run_Nibble0_DI			; 41	af <=> af', de' <=> hl'
 
@@ -159,8 +161,13 @@ DPCMTurboLoop_NormalPhase:
 	jr	.Playback_Nibble1_DI				; 12
 
 ; --------------------------------------------------------------
+; FIXME: Add sync loop after jumping after first `ldi`
+; .ReadAheadExhausted_Sync_DI:
+;	nop
+;	nop
+
 .ReadAheadExhausted_DI:
-	; Decode and play nibble 1 from the sample buffer
+	; Decode and play Nibble 1 from the sample buffer
 	PlaybackDPCMTurbo_Run_Nibble1_EXAF_DI			; 42	af <=> af', de' <=> hl'
 	; Can use `af` now
 
@@ -183,7 +190,7 @@ DPCMTurboLoop_NormalPhase:
 DPCMTurboLoop_DrainPhase:
 	di							; 4
 	
-	; Decode and play nibble 0 from the sample buffer + drain check
+	; Decode and play Nibble 0 from the sample buffer + drain check
 	PlaybackDPCMTurbo_Run_Draining_Nibble0	e, .Drained_EXX_DI	; 60/24
 
 	; Waste 48 cycles
@@ -195,7 +202,7 @@ DPCMTurboLoop_DrainPhase:
 	inc	hl						; 6
 	dec	hl						; 6
 
-	; Decode and play nibble 1 from the sample buffer
+	; Decode and play Nibble 1 from the sample buffer
 	PlaybackDPCMTurbo_Run_Draining_Nibble1			; 42
 
 	; Waste 28 cycles

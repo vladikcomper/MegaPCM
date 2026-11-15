@@ -97,12 +97,11 @@ DPCMLoop_Reload_DI:
 ; --------------------------------------------------------------
 
 DPCMLoop_NormalPhase_KeepNibble_SyncBlock_EXX:
-	push	af							; 11
 	exx								; 4
+	push	bc							; 11
 	ei								; 4
-	ld	a, (de)							; 7
-	; WARNING! BUG? A register is corrupt, which can happen between nibbles 0 and 1
-	pop	af							; 10
+	ld	b, 0							; 7
+	pop	bc							; 10
 	di								; 4
 	ret								; 10
 	; Cycles: 50
@@ -308,7 +307,6 @@ DPCMLoop_ApplyCalibration:
 ; DPCM: VBlank loop (playback only)
 ; --------------------------------------------------------------
 
-; --------------------------------------------------------------
 DPCMLoop_VBlank:
 	push	af
 
@@ -340,12 +338,12 @@ VBlankPhase_EnterNormal:
 	pop	bc
 	pop	af
 	ei							; 4
+	TraceMsg "Leaving VBlank handler (VBlankPhase_EnterNormal)"
 	ret
 
 ; --------------------------------------------------------------
 VBlankPhase_EnterAfterNibble0:
 	; ### Register A contains pitch in-between nibble 0 and 1
-	; ### Still doesn't work?
 	; ### FIXME: Doesn't matter during Drain phase, but still true?
 	pop	af
 	ld	iyh, a
@@ -372,6 +370,7 @@ VBlankPhase_EnterAfterNibble0:
 	; WARNING! Must update register A because pitch was refreshed!
 	ld	a, iyh
 	ei							; 4
+	TraceMsg "Leaving VBlank handler (VBlankPhase_EnterAfterNibble0)"
 	ret
 
 ; --------------------------------------------------------------

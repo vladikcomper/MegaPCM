@@ -72,7 +72,6 @@
 	inc	l				; 4	next buffer pos
 	ex	af, af'				; 4	remember as previous sample
 	ld	a, l				; 4	a = buffer pos
-	;FIXME: ei here
 	exx					; 4
 	; Cycles: 42 (playback)
 	endm
@@ -94,6 +93,7 @@
 ;	af, Shadow registers
 ; -----------------------------------------------------------------------------
 
+	; FIXME: This is likely the same routine as for other streams
 	macro	PlaybackDPCMTurbo_ChkReadaheadOk	regReadAheadPtrLow, regValue05h, locReadaheadOk
 	sub	regReadAheadPtrLow		; 4	a = buffer position - regReadAheadPtrLow
 	sub	regValue05h			; 4	a = buffer position - regReadAheadPtrLow - 5
