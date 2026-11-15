@@ -193,6 +193,7 @@ static inline void Z80_WriteByte(uint16_t address, uint8_t value, Z80VM_Context 
 	else {
 	illegalWrite:
 		fprintf(stderr, "%s: Illegal write: %04X: %02X\n", __func__, address, value);
+		Z80VM_DumpCPURegisters(context);
 		abort();
 	}
 }

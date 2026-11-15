@@ -278,10 +278,7 @@ const uint8_t kick_dpcm_output[] = {  0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 
 uint8_t emulateSamplePlayback(Z80VM_Context * context) {
 	EmulatedPlaybackState * playbackState = context->stateExtension;
 
-	if (!playbackState) {
-		fprintf(stderr, "Playback state is NULL in Z80VM context\n");
-		abort();
-	}
+	assert(playbackState);
 	if (playbackState->length == 0) {
 		if (playbackState->flags & (1<<Z_MPCM_FLAGS_LOOP)) {
 			playbackState->length = playbackState->pos;
@@ -299,11 +296,8 @@ uint8_t emulateSamplePlayback(Z80VM_Context * context) {
 	uint8_t sample = playbackState->referenceSamples[playbackState->pos];
 
 	/* Apply pitch */
-	/* NOTE: Since Mega PCM 2.2 DPCM(-HQ) loop just skips pitched samples, so we don't need to emulate pitch */
 	const uint8_t sampleType = playbackState->flags & Z_MPCM_MASK_TYPE;
 	if ((sampleType == Z_MPCM_TYPE_PCM_TURBO) 
-		|| (sampleType == Z_MPCM_TYPE_DPCM)
-		|| (sampleType == Z_MPCM_TYPE_DPCM_HQ)
 		|| (sampleType == Z_MPCM_TYPE_DPCM_TURBO)
 		|| (sampleType == Z_MPCM_TYPE_DPCM_HQ_TURBO)
 		|| ((uint16_t)playbackState->pitchCounter + (uint16_t)playbackState->pitch >= 0x100)
@@ -408,6 +402,7 @@ void runTest(
 	/* Skip over table id in DPCM-HQ streams */
 	else if ((sampleType == Z_MPCM_TYPE_DPCM_HQ) || (sampleType == Z_MPCM_TYPE_DPCM_HQ_TURBO)) {
 		sampleInput->startOffset += 1;
+		sampleSize -= 1;
 	}
 
 	/* Clear sample buffer to catch buffer overruns */
@@ -460,6 +455,7 @@ void runTest(
 		MPCM_ThrowLastErrorCode(context);
 	}
 	assert(playbackFinished);
+	assert(playbackState.length == 0);
 
 	/* 
 	 * Test passes if no exceptions are thrown;
