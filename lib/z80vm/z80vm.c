@@ -28,6 +28,10 @@ void Z80VM_LoadProgram(Z80VM_Context *context, const uint8_t *buffer, size_t buf
 
 void Z80VM_LoadTraceData(Z80VM_Context *context, const char * traceFilePath) {
 	FILE * textInput = fopen(traceFilePath, "r");
+	if (!textInput) {
+		fprintf(stderr, "%s: Failed to load trace data from \"%s\"\n", __func__, traceFilePath);
+		abort();
+	}
 	
 	/* Read trace tables */
 	const size_t LINE_BUFFER_SIZE = 4096;			// 4 KB
@@ -95,7 +99,7 @@ void Z80VM_LoadTraceData(Z80VM_Context *context, const char * traceFilePath) {
 		}
 	}
 
-	context->traceEnabled = 1;
+	context->traceEnabled = true;
 	context->traceMessageTbl = traceMessageTbl;
 	context->traceExceptionTbl = traceExceptionTbl;
 	context->traceTextBuffer = traceTextBuffer;
@@ -116,7 +120,7 @@ void Z80VM_DestroyTraceData(Z80VM_Context *context) {
 		free(context->traceExceptionTbl);
 		context->traceExceptionTbl = NULL;
 	}
-	context->traceEnabled = 0;
+	context->traceEnabled = false;
 }
 
 size_t Z80VM_Emulate(Z80VM_Context *context, size_t cycles) {
@@ -167,7 +171,7 @@ size_t Z80VM_EmulateTVFrame(Z80VM_Context *context, size_t prevFrameOvershootCyc
 	size_t interrupt_enter_cycles = 0;
 	// WARNING! We technically can enter interrupt multiple times between
 	// `int_signal_start_cycles` and `int_signal_end_cycles`,
-	// but VInt routines are usually long enough not cause this behavior, so it's not emulated here.
+	// but VInt routines are usually long enough to not cause this behavior, so it's not emulated here.
 	while (
 		cycles_emulated <= int_signal_end_cycles &&
 		/* `interrupt_enter_cycles` will be zero until interrupts are enabled */

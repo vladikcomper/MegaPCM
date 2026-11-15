@@ -4,6 +4,7 @@
 #include "z80emu.h"
 
 #include <assert.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -44,6 +45,7 @@ struct Z80VM_Context {
 	size_t ROMsize;
 	uint16_t ROMBankId;
 	uint8_t ROMBankRegPos;
+	bool ROMCycleStealing;	// cycle stealing emulation support
 
 	/* Callback support */
 	Z80VM_WriteByteCallback onWriteByte;
@@ -54,7 +56,7 @@ struct Z80VM_Context {
 	uint16_t (*traceMessageTbl)[0x2000];
 	uint16_t (*traceExceptionTbl)[0x2000];
 	char* traceTextBuffer;
-	uint8_t traceEnabled;
+	bool traceEnabled;
 
 	/* Custom state extension (can be set to any external struct) */
 	void * stateExtension;
@@ -111,6 +113,9 @@ static inline uint8_t Z80VM_ReadROMByte(uint16_t address, Z80VM_Context * contex
 		fprintf(stderr, "%s: Attempt to read outside of ROM: %08lX (pc=%04X)\n", __func__, absoluteAddress, context->z80State.pc);
 		Z80VM_DumpCPURegisters(context);
 		abort();
+	}
+	if (context->ROMCycleStealing) {
+		context->z80State.cycles_emulated += 3;
 	}
 	return context->ROM[absoluteAddress];
 }
