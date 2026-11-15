@@ -117,7 +117,7 @@ Driver_Start:
 	include	'loop-idle.asm'
 	include	'loop-pause.asm'
 	include	'loop-pcm.asm'
-	include	'loop-pcm-turbo.asm'
+	include	'loop-dpcm-turbo.asm'
 
 ; --------------------------------------------------------------
 ; Mega PCM buffers and tables (aligned on 256-byte boundaries)
@@ -192,8 +192,8 @@ VolumeTables:
 ; Mega PCM loops (Part 2)
 ; --------------------------------------------------------------
 
+	include	'loop-pcm-turbo.asm'
 	include	'loop-dpcm.asm'
-	include	'loop-dpcm-turbo.asm'
 
 	; FIXME: Extend address space to 1FFFh, fill the RAM
 Driver_End:

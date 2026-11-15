@@ -26,18 +26,33 @@
 
 	macro	PlaybackDPCM_Init_DI readaheadPtr, dpcmDecodeTablesPtr
 	exx					; 4
-	ex	af, af'				; 4
-	ld	a, 80h				; 7	a' = initial sample
-	ex	af, af'				; 4
 	ld	iyh, 00h			; 8	iyh = pitch counter
 	PlaybackDPCM_LoadVolume_EXX		; 45	bc = volume table
 	PlaybackDPCM_LoadPitch			; 21	iyl = pitch
 	ld	de, dpcmDecodeTablesPtr		; 10	de' = dpcmDecodeTablesPtr
 	ld	hl, readaheadPtr		; 10	hl' = readaheadPtr
 	exx					; 4
-	; Cycles: 117
+	; Cycles: ???
 	endm
 
+; -----------------------------------------------------------------------------
+; Decodes Nibble 0 for the playback loop
+; -----------------------------------------------------------------------------
+
+	macro	PlaybackDPCM_InitDecoder_DI
+	exx					; 4
+	ex	af, af'				; 4
+	ld	a, 80h				; 7	a' = initial sample
+	ld	e, (hl)				; 4	read DPCM byte
+	inc	l				; 4	next buffer byte
+	ex	de, hl				; 4
+	add	a, (hl)				; 7	a' = current sample
+	inc	h				; 4	use nibble 1 decode table next
+	ld	c, a				; 4	update sample
+	ex	af, af'				; 4
+	exx					; 4
+	; Cycles: ???
+	endm
 
 ; -----------------------------------------------------------------------------
 ; Loads playback pitch
@@ -74,6 +89,33 @@
 	; Cycles: 45
 	endm
 
+; -----------------------------------------------------------------------------
+; DPCM Nibble Decoders for playback loop
+; -----------------------------------------------------------------------------
+
+	macro	PlaybackDPCM_DecodeNibble0_EXHLA_EXX
+	ex	af, af'				; 4	a = previous sample
+	inc	l				; 4	next buffer byte
+	ex	de, hl				; 4
+	add	a, (hl)				; 7	a' = current sample
+	inc	h				; 4	use nibble 1 decode table next
+	ld	c, a				; 4	update sample
+	ex	af, af'				; 4
+	; Cycles: 31
+	endm
+
+; -----------------------------------------------------------------------------
+
+	macro	PlaybackDPCM_DecodeNibble1_EXX
+	ex	af, af'				; 4	a = previous sample
+	add	a, (hl)				; 7	a' = current sample
+	ld	c, a				; 4	update sample
+	dec	h				; 4	use nibble 0 decode table next
+	ex	de, hl				; 4
+	ld	e, (hl)				; 7	next DPCM byte
+	ex	af, af'				; 4
+	; Cycles: 34
+	endm
 
 ; -----------------------------------------------------------------------------
 ; Executes playback tick/iteration in "normal" mode (playback + readahead)
@@ -84,69 +126,31 @@
 ; WARNING! You cannot touch `a` register in-between _Nibble0/_Nibble1 calls!
 ; -----------------------------------------------------------------------------
 
-	macro	PlaybackDPCM_Run_Nibble0_DI
+	macro	PlaybackDPCM_Run_Nibble0_DI locKeepCurrent_EXX_DI
 	exx					; 4
-	ld	e, (hl)				; 7	e' = DPCM byte
-	ex	af, af'				; 4	a = previous sample
-	ex	de, hl				; 4
-	add	a, (hl)				; 7	a' = current sample
-	inc	h				; 4	use nibble 1 decode table next
-	ld	c, a				; 4
-	ex	af, af'				; 4
 	ld	a, (bc)				; 7	apply volume
 	ld	(YM_Port0_Data), a		; 13	send to YM
 	ld	a, iyh				; 8
-	add	iyl				; 8
+	add	iyl				; 8	apply pitch
+	jr	nc, locKeepCurrent_EXX_DI	; 7/12
+	PlaybackDPCM_DecodeNibble1_EXX		; 34	decode next nibble
 	exx					; 4
-	; Cycles: 78
+	; Cycles: 85 (playback), 52 (pitch)
 	endm
 
 ; -----------------------------------------------------------------------------
 
-	macro	PlaybackDPCM_Run_Nibble1_DI
+	macro	PlaybackDPCM_Run_Nibble1_DI locKeepCurrent_EXX_DI
 	exx					; 4
-	ex	af, af'				; 4	a = previous sample
-	add	a, (hl)				; 7	a' = current sample
-	dec	h				; 4	use nibble 0 decode table next
-	inc	e				; 4	next buffer pos
-	ld	c, a				; 4
-	ex	af, af'				; 4
 	add	iyl				; 8	apply pitch
 	ld	iyh, a				; 8
 	ld	a, (bc)				; 7	apply volume
 	ld	(YM_Port0_Data), a		; 13	send to YM
-	ex	de, hl				; 4
-	ld	a, l				; 4	a = buffer pos
+	jr	nc, locKeepCurrent_EXX_DI	; 7/12
+	PlaybackDPCM_DecodeNibble0_EXHLA_EXX	; 31	decode next nibble
+	ld	a, e				; 4	a = buffer pos
 	exx					; 4
-	; Cycles: 79
-	endm
-
-; -----------------------------------------------------------------------------
-; Updates pitch only (and sets Carry flag), but skips sending a sample
-; -----------------------------------------------------------------------------
-; NOTE:
-;	This is used in "skip sample" branches.
-; -----------------------------------------------------------------------------
-
-	macro	PlaybackDPCM_Run_PitchOnly
-	exx					; 4
-	ld	a, iyh				; 8
-	add	iyl				; 8
-	ld	iyh, a				; 8
-	exx					; 4
-	; Cycles: 32
-	endm
-
-; -----------------------------------------------------------------------------
-
-	macro	PlaybackDPCM_Run_PitchAndGetPos
-	exx					; 4
-	ld	a, iyh				; 8
-	add	iyl				; 8
-	ld	iyh, a				; 8
-	ld	a, l				; 4	a = buffer pos
-	exx					; 4
-	; Cycles: 36
+	; Cycles: 86 (playback), 52 (pitch)
 	endm
 
 
@@ -184,42 +188,30 @@
 ;	af, Shadow registers
 ; -----------------------------------------------------------------------------
 
-	macro	PlaybackDPCM_Run_Draining_Nibble0	regReadAheadPtrLow, locDrained_EXX
-	ld	a, regReadAheadPtrLow		; 4	a = read ahead position
+	macro	PlaybackDPCM_Run_Draining_Nibble0	subKeepCurrent_EXX
 	exx					; 4
-	cp	l				; 4
-	jr	z, locDrained_EXX		; 7/12
-	ld	e, (hl)				; 7	e' = DPCM byte
-	ex	af, af'				; 4	a = previous sample
-	ex	de, hl				; 4
-	add	a, (hl)				; 7	a' = current sample
-	inc	h				; 4	use nibble 1 decode table next
-	ld	c, a				; 4
-	ex	af, af'				; 4
 	ld	a, (bc)				; 7	apply volume
 	ld	(YM_Port0_Data), a		; 13	send to YM
 	ld	a, iyh				; 8
-	add	iyl				; 8
+	add	iyl				; 8	apply pitch
+	call	nc, subKeepCurrent_EXX		; 10/17
+	PlaybackDPCM_DecodeNibble1_EXX		; 34	decode next nibble
 	exx					; 4
-	; Total cycles: 93 (playback), 24 (drained)
+	; Total cycles: 103 (playback), 67 (pitch)
 	endm
 
 ; -----------------------------------------------------------------------------
 
 	; Decoding the second nibble from the same buffer doesn't need a drained check
-	macro	PlaybackDPCM_Run_Draining_Nibble1
+	macro	PlaybackDPCM_Run_Draining_Nibble1 subKeepCurrent_EXX
 	exx					; 4
-	ex	af, af'				; 4	a = previous sample
-	add	a, (hl)				; 7	a' = current sample
-	dec	h				; 4	use nibble 0 decode table next
-	inc	e				; 4	next buffer pos
-	ld	c, a				; 4
-	ex	af, af'				; 4
 	add	iyl				; 8	apply pitch
 	ld	iyh, a				; 8
 	ld	a, (bc)				; 7	apply volume
 	ld	(YM_Port0_Data), a		; 13	send to YM
-	ex	de, hl				; 4
+	call	nc, subKeepCurrent_EXX		; 10/17
+	PlaybackDPCM_DecodeNibble0_EXHLA_EXX	; 31	decode next nibble
+	ld	a, e				; 4	a = buffer pos
 	exx					; 4
-	; Cycles: 75
+	; Cycles: 86 (playback), 52 (pitch)
 	endm
