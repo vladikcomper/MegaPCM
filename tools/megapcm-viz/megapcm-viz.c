@@ -1,7 +1,4 @@
 
-#include <SDL3/SDL_audio.h>
-#include <SDL3/SDL_iostream.h>
-#include <SDL3/SDL_messagebox.h>
 #include <assert.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -12,6 +9,9 @@
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#include <SDL3/SDL_audio.h>
+#include <SDL3/SDL_iostream.h>
+#include <SDL3/SDL_messagebox.h>
 #include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_rect.h>
 #include <SDL3/SDL_render.h>
@@ -27,12 +27,14 @@ static SDL_Renderer* renderer = NULL;
 
 /* Vizualizer state */
 typedef struct Z80VM_Extension Z80VM_Extension;
+typedef enum { Sample, Pitch, Volume, SFXVolume, PanInput, SFXPanInput, MAX = SFXPanInput } MenuItemID;
 typedef struct {
-	uint8_t selected_sample;
 	SDL_Texture * tex_health_buffer;
 	SDL_Texture * tex_dac_output;
 	SDL_AudioStream * audio_stream;
 	Z80VM_Extension * z80vm_ext;
+	MenuItemID selected_menu_item;
+	uint8_t selected_sample;
 } VizState;
 
 
@@ -45,8 +47,8 @@ typedef struct {
 	uint8_t buffer[YM_DAC_DEVICE_BUFFER_SAMPLES*2];	// 2 channels
 } YM_DAC_Device;
 
-static inline void YM_DAC_Init(YM_DAC_Device * ym_dac_device) {
-	ym_dac_device->previous_master_cycle = 0;
+static inline void YM_DAC_Init(YM_DAC_Device * ym_dac_device, Z80VM_Context * z80vm) {
+	ym_dac_device->previous_master_cycle = z80vm->z80State.cycles_emulated * 15;
 	ym_dac_device->buffer_pos = 0;
 }
 
@@ -149,22 +151,48 @@ static inline bool Viz_HandleEvents(VizState* viz) {
 			case SDL_EVENT_KEY_DOWN:
 				if (e.key.key == SDLK_Q) {
 					return false;	// also stop running
-				} else if (e.key.key == SDLK_LEFT && viz->selected_sample > 0x81) {
-					viz->selected_sample -= 1;
-				} else if (e.key.key == SDLK_RIGHT && viz->selected_sample < 0xFF) {
-					viz->selected_sample += 1;
-				} else if (e.key.key == SDLK_UP && (e.key.mod & SDL_KMOD_SHIFT)) {
-					const uint8_t volume = Z80_ReadByte(Z_MPCM_VolumeInput, z80vm);
-					if (volume < 15) MPCM_SetVolume(z80vm, volume+1);
-				} else if (e.key.key == SDLK_DOWN && (e.key.mod & SDL_KMOD_SHIFT)) {
-					const uint8_t volume = Z80_ReadByte(Z_MPCM_VolumeInput, z80vm);
-					if (volume > 0) MPCM_SetVolume(z80vm, volume-1);
-				} else if (e.key.key == SDLK_UP) {
-					const uint8_t volume = Z80_ReadByte(Z_MPCM_SFXVolumeInput, z80vm);
-					if (volume < 15) MPCM_SetSFXVolume(z80vm, volume+1);
-				} else if (e.key.key == SDLK_DOWN) {
-					const uint8_t volume = Z80_ReadByte(Z_MPCM_SFXVolumeInput, z80vm);
-					if (volume > 0) MPCM_SetSFXVolume(z80vm, volume-1);
+				} else if (e.key.key == SDLK_UP && viz->selected_menu_item) {
+					viz->selected_menu_item -= 1;
+				} else if (e.key.key == SDLK_DOWN && viz->selected_menu_item <= MAX) {
+					viz->selected_menu_item += 1;
+				} else if (e.key.key == SDLK_LEFT || e.key.key == SDLK_RIGHT) {
+					#define CLAMP(val, min, max) ((val) < (min) ? (min) : ((val) > (max) ? (max) : (val)))
+					#define DELTA(val) (e.key.key == SDLK_LEFT ? -(val) : (val))
+
+					switch (viz->selected_menu_item) {
+						case Sample: {
+							const uint8_t new_sample = viz->selected_sample + DELTA(1);
+							viz->selected_sample = CLAMP(new_sample, 0x81, 0xFF);
+							break;
+						}
+						case Pitch: {
+							const uint8_t new_pitch = Z80_ReadByte(Z_MPCM_ActiveSamplePitch, z80vm) + DELTA(1);
+							MPCM_SetActiveSamplePitch(z80vm, new_pitch);
+							break;
+						}
+						case Volume: {
+							const int8_t new_volume = Z80_ReadByte(Z_MPCM_VolumeInput, z80vm) + DELTA(1);
+							MPCM_SetVolume(z80vm, CLAMP(new_volume, 0, 0xF));
+							break;
+						}
+						case SFXVolume: {
+							const int8_t new_volume = Z80_ReadByte(Z_MPCM_SFXVolumeInput, z80vm) + DELTA(1);
+							MPCM_SetSFXVolume(z80vm, CLAMP(new_volume, 0, 0xF));
+							break;
+						}
+						case PanInput: {
+							const uint8_t new_pan = Z80_ReadByte(Z_MPCM_PanInput, z80vm) + DELTA(0x40);
+							MPCM_SetPan(z80vm, new_pan);
+							break;
+						}
+						case SFXPanInput: {
+							const uint8_t new_pan = Z80_ReadByte(Z_MPCM_SFXPanInput, z80vm) + DELTA(0x40);
+							MPCM_SetSFXPan(z80vm, new_pan);
+							break;
+						}
+					}
+					#undef CLAMP
+					#undef DELTA
 				} else if (e.key.key == SDLK_RETURN) {
 					MPCM_PlaySample(z80vm, viz->selected_sample);
 					fprintf(stderr, "Request sample %02X\n", viz->selected_sample);
@@ -178,24 +206,6 @@ static inline bool Viz_HandleEvents(VizState* viz) {
 					}
 				} else if (e.key.key == SDLK_ESCAPE) {
 					MPCM_StopPlayback(z80vm);
-				} else if (e.key.key == SDLK_LEFTBRACKET && (e.key.mod & SDL_KMOD_SHIFT)) {
-					MPCM_SetPan(z80vm, 0x80);
-					fprintf(stderr, "Pan left\n");
-				} else if (e.key.key == SDLK_RIGHTBRACKET && (e.key.mod & SDL_KMOD_SHIFT)) {
-					MPCM_SetPan(z80vm, 0x40);
-					fprintf(stderr, "Pan right\n");
-				} else if (e.key.key == SDLK_BACKSLASH && (e.key.mod & SDL_KMOD_SHIFT)) {
-					MPCM_SetPan(z80vm, 0xC0);
-					fprintf(stderr, "Pan center\n");
-				} else if (e.key.key == SDLK_LEFTBRACKET) {
-					MPCM_SetSFXPan(z80vm, 0x80);
-					fprintf(stderr, "Pan SFX left\n");
-				} else if (e.key.key == SDLK_RIGHTBRACKET) {
-					MPCM_SetSFXPan(z80vm, 0x40);
-					fprintf(stderr, "Pan SFX right\n");
-				} else if (e.key.key == SDLK_BACKSLASH) {
-					MPCM_SetSFXPan(z80vm, 0xC0);
-					fprintf(stderr, "Pan SFX center\n");
 				} else if (e.key.key == SDLK_R) {
 					z80vm->VPDRegion = z80vm->VPDRegion == NTSC ? PAL : NTSC;
 					SDL_AudioSpec spec = {
@@ -264,52 +274,37 @@ static inline void Viz_RenderVideoFrame(VizState* viz) {
 	SDL_SetRenderDrawColor(renderer, 0, 0, 0, 0xFF);
 	SDL_RenderClear(renderer);
 
-	static int routine = 0;
+	#define WITH_MENU_ITEM(X) viz->selected_menu_item == (X) ? SDL_SetRenderDrawColor(renderer, 0xFF, 0xFF, 0x00, 0xFF) : SDL_SetRenderDrawColor(renderer, 0xFF, 0xFF, 0xFF, 0xFF);
 
-	switch (routine) {
-		case 0: {	// wait init
-			SDL_SetRenderDrawColor(renderer, 0xFF, 0xFF, 0xFF, 0xFF);
-			SDL_RenderDebugText(renderer, 8.0f, 8.0f, "Waiting Mega PCM initialization...");
+	WITH_MENU_ITEM(Sample)		SDL_RenderDebugTextFormat(renderer, 8.0f, 8.0f, "SAMPLE: %X", viz->selected_sample);
 
-			if (Z80_ReadByte(Z_MPCM_DriverReady, z80vm) == 'R') {
-				routine++;
-			}
-			break;
-		}
+	WITH_MENU_ITEM(Pitch)		SDL_RenderDebugTextFormat(renderer, 8.0f, 24.0f, "Pitch: %X", Z80_ReadByte(Z_MPCM_ActiveSamplePitch, z80vm));
+	WITH_MENU_ITEM(Volume) 		SDL_RenderDebugTextFormat(renderer, 8.0f, 32.0f, "Volume: %X", Z80_ReadByte(Z_MPCM_VolumeInput, z80vm));
+	WITH_MENU_ITEM(SFXVolume)	SDL_RenderDebugTextFormat(renderer, 8.0f, 40.0f, "SFX Volume: %X", Z80_ReadByte(Z_MPCM_SFXVolumeInput, z80vm));
+	WITH_MENU_ITEM(PanInput) 	SDL_RenderDebugTextFormat(renderer, 8.0f, 48.0f, "PanInput: %X", Z80_ReadByte(Z_MPCM_PanInput, z80vm));
+	WITH_MENU_ITEM(SFXPanInput)	SDL_RenderDebugTextFormat(renderer, 8.0f, 56.0f, "SFX PanInput: %X", Z80_ReadByte(Z_MPCM_SFXPanInput, z80vm));
 
-		case 1: {			
-			SDL_SetRenderDrawColor(renderer, 0xFF, 0xFF, 0xFF, 0xFF);
+	#undef WITH_MENU_ITEM
 
-			SDL_RenderDebugTextFormat(renderer, 8.0f, 8.0f, "SAMPLE: %X", viz->selected_sample);
-			SDL_RenderDebugText(renderer, 264.0f, 8.0f, z80vm->VPDRegion == NTSC ? "[NTSC]" : " [PAL]");
+	SDL_SetRenderDrawColor(renderer, 0xFF, 0xFF, 0xFF, 0xFF);
+	SDL_RenderDebugText(renderer, 264.0f, 8.0f, z80vm->VPDRegion == NTSC ? "[NTSC]" : " [PAL]");
+	SDL_RenderDebugTextFormat(renderer, 160.0f, 24.0f, "CurrentLoop: %02X", Z80_ReadByte(Z_MPCM_LoopId, z80vm));
+	SDL_RenderDebugTextFormat(renderer, 160.0f, 32.0f, "CurrentBank: %02X", Z80_ReadByte(Z_MPCM_CurrentBank, z80vm));
+	SDL_RenderDebugTextFormat(renderer, 160.0f, 40.0f, "LastError: %02X", Z80_ReadByte(Z_MPCM_LastErrorCode, z80vm));
 
-			SDL_RenderDebugTextFormat(renderer, 8.0f, 24.0f, "Volume: %X", Z80_ReadByte(Z_MPCM_VolumeInput, z80vm));
-			SDL_RenderDebugTextFormat(renderer, 8.0f, 32.0f, "SFX Volume: %X", Z80_ReadByte(Z_MPCM_SFXVolumeInput, z80vm));
-			SDL_RenderDebugTextFormat(renderer, 8.0f, 40.0f, "CurrentLoop: %02X", Z80_ReadByte(Z_MPCM_LoopId, z80vm));
-			SDL_RenderDebugTextFormat(renderer, 8.0f, 48.0f, "CurrentBank: %02X", Z80_ReadByte(Z_MPCM_CurrentBank, z80vm));
-			SDL_RenderDebugTextFormat(renderer, 8.0f, 56.0f, "LastError: %02X", Z80_ReadByte(Z_MPCM_LastErrorCode, z80vm));
-
-			SDL_RenderDebugTextFormat(renderer, 160.0f, 24.0f, "PanInput: %X", Z80_ReadByte(Z_MPCM_PanInput, z80vm));
-			SDL_RenderDebugTextFormat(renderer, 160.0f, 32.0f, "SFX PanInput: %X", Z80_ReadByte(Z_MPCM_SFXPanInput, z80vm));
-
-
-			{
-				SDL_RenderDebugText(renderer, 8.0f, 80.0f, "BUFFER HEALTH:");
-				SDL_RenderDebugTextFormat(renderer, 208.0f, 80.0f, "[%03zX samples]", viz->z80vm_ext->mpcm_buffer_health_sampled_pos);
-				SDL_FRect dstrect = { .x = 0.0f, .y = 88.0f, .w = 320, .h = 64 };
-				Viz_PlotSamplesToTexture(viz->tex_health_buffer, 320, 64, viz->z80vm_ext->mpcm_buffer_health_sampled, viz->z80vm_ext->mpcm_buffer_health_sampled_pos);
-				SDL_RenderTexture(renderer, viz->tex_health_buffer, NULL, &dstrect);
-			}
-			{
-				SDL_RenderDebugText(renderer, 8.0f, 156.0f, "DAC OUTPUT:");
-				SDL_RenderDebugTextFormat(renderer, 224.0f, 156.0f, "[%05zu kHz]", viz->z80vm_ext->mpcm_buffer_health_sampled_pos * (z80vm->VPDRegion == NTSC ? 60 : 50));
-				SDL_FRect dstrect = { .x = 0, .y = 164, .w = 320, .h = 64 };
-				Viz_PlotSamplesToTexture2(viz->tex_dac_output, &dstrect, viz->z80vm_ext->ym_dac_output_sampled, viz->z80vm_ext->ym_dac_output_sampled_pos);
-				SDL_RenderTexture(renderer, viz->tex_dac_output, NULL, &dstrect);
-			}
-
-			break;
-		}
+	{
+		SDL_RenderDebugText(renderer, 8.0f, 80.0f, "BUFFER HEALTH:");
+		SDL_RenderDebugTextFormat(renderer, 208.0f, 80.0f, "[%03zX samples]", viz->z80vm_ext->mpcm_buffer_health_sampled_pos);
+		SDL_FRect dstrect = { .x = 0.0f, .y = 88.0f, .w = 320, .h = 64 };
+		Viz_PlotSamplesToTexture(viz->tex_health_buffer, 320, 64, viz->z80vm_ext->mpcm_buffer_health_sampled, viz->z80vm_ext->mpcm_buffer_health_sampled_pos);
+		SDL_RenderTexture(renderer, viz->tex_health_buffer, NULL, &dstrect);
+	}
+	{
+		SDL_RenderDebugText(renderer, 8.0f, 156.0f, "DAC OUTPUT:");
+		SDL_RenderDebugTextFormat(renderer, 224.0f, 156.0f, "[%05zu kHz]", viz->z80vm_ext->mpcm_buffer_health_sampled_pos * (z80vm->VPDRegion == NTSC ? 60 : 50));
+		SDL_FRect dstrect = { .x = 0, .y = 164, .w = 320, .h = 64 };
+		Viz_PlotSamplesToTexture2(viz->tex_dac_output, &dstrect, viz->z80vm_ext->ym_dac_output_sampled, viz->z80vm_ext->ym_dac_output_sampled_pos);
+		SDL_RenderTexture(renderer, viz->tex_dac_output, NULL, &dstrect);
 	}
 
 	SDL_RenderPresent(renderer);
@@ -343,7 +338,6 @@ int main(int argc, char** argv) {
 	}
 
 	YM_DAC_Device ym_dac_device;
-	YM_DAC_Init(&ym_dac_device);
 
 	Z80VM_Extension z80vm_ext = {
 		.ym_dac_device = &ym_dac_device,
@@ -354,18 +348,12 @@ int main(int argc, char** argv) {
 	};
 	z80vm->stateExtension = &z80vm_ext;	// attach Z80 VM extension
 	z80vm->onWriteByte = &Z80VM_Extension_WriteByteCallback;
+	z80vm->ROMCycleStealing = true;
 
 	/* Load Mega PCM binary */
-	size_t z80_program_size = 0;
-	uint8_t * z80_program = SDL_LoadFile("../../build/z80/megapcm.bin", &z80_program_size);
-	if (!z80_program || !z80_program_size) {
-		SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title, "Failed to load Mega PCM 2 binary", window);
-		exit_code = 4;
-		goto quit;
-	}
-	Z80VM_LoadProgram(z80vm, z80_program, z80_program_size);
 	Z80VM_LoadTraceData(z80vm, "../../build/z80/megapcm.tracedata.txt");
-	SDL_free(z80_program);
+	MPCM_LoadDriver(z80vm, "../../build/z80/megapcm.bin");
+	MPCM_WaitForInitialization(z80vm);
 
 	/* Read Mega PCM Samples ROM */
 	size_t rom_size = 0;
@@ -394,20 +382,19 @@ int main(int argc, char** argv) {
 
 	/* Setup main program data */
 	VizState viz = {
-		.selected_sample = 0x81,
 		.tex_health_buffer = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, 320, 64),
 		.tex_dac_output = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, 320, 64),
-		.z80vm_ext = &z80vm_ext
+		.z80vm_ext = &z80vm_ext,
+		.selected_menu_item = Sample,
+		.selected_sample = 0x81
 	};
 	assert(viz.tex_health_buffer != NULL);
 	assert(viz.tex_dac_output != NULL);
 	SDL_SetTextureScaleMode(viz.tex_health_buffer, SDL_SCALEMODE_NEAREST);
 	SDL_SetTextureScaleMode(viz.tex_dac_output, SDL_SCALEMODE_NEAREST);
 
-	/* Emulation loop */
-	assert(!z80vm->z80State.cycles_emulated);	// shouldn't have emulated any cycles by now
-
 	/* Setup audio stream */
+	YM_DAC_Init(&ym_dac_device, z80vm);
 	SDL_AudioSpec out_spec = {
 		.channels = 2,
 		.format = SDL_AUDIO_U8,
