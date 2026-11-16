@@ -126,31 +126,31 @@
 ; WARNING! You cannot touch `a` register in-between _Nibble0/_Nibble1 calls!
 ; -----------------------------------------------------------------------------
 
-	macro	PlaybackDPCM_Run_Nibble0_DI locKeepCurrent_EXX_DI
+	macro	PlaybackDPCM_Run_Nibble0_DI locNoPitch_EXX_DI
 	exx					; 4
-	ld	a, (bc)				; 7	apply volume
-	ld	(YM_Port0_Data), a		; 13	send to YM
-	ld	a, iyh				; 8
-	add	iyl				; 8	apply pitch
-	jr	nc, locKeepCurrent_EXX_DI	; 7/12
+	ld	a, (bc)				; 7	a = last decoded sample (volume applied)
+	ld	(YM_Port0_Data), a		; 13	send it to YM
+	ld	a, iyh			; 8
+	add	iyl			; 8	run pitch
+	jr	nc, locNoPitch_EXX_DI		; 7/12	if not pitched, branch
 	PlaybackDPCM_DecodeNibble1_EXX		; 34	decode next nibble
 	exx					; 4
-	; Cycles: 85 (playback), 52 (pitch)
+	; Cycles: 85 (playback), 52 (no pitch)
 	endm
 
 ; -----------------------------------------------------------------------------
 
-	macro	PlaybackDPCM_Run_Nibble1_DI locKeepCurrent_EXX_DI
+	macro	PlaybackDPCM_Run_Nibble1_DI locNoPitch_EXX_DI
 	exx					; 4
-	add	iyl				; 8	apply pitch
+	add	iyl				; 8	run pitch
 	ld	iyh, a				; 8
-	ld	a, (bc)				; 7	apply volume
-	ld	(YM_Port0_Data), a		; 13	send to YM
-	jr	nc, locKeepCurrent_EXX_DI	; 7/12
+	ld	a, (bc)				; 7	a = last decoded sample (volume applied)
+	ld	(YM_Port0_Data), a		; 13	send it to YM
+	jr	nc, locNoPitch_EXX_DI		; 7/12	if not pitched, branch
 	PlaybackDPCM_DecodeNibble0_EXHLA_EXX	; 31	decode next nibble
 	ld	a, e				; 4	a = buffer pos
 	exx					; 4
-	; Cycles: 86 (playback), 52 (pitch)
+	; Cycles: 86 (playback), 52 (no pitch)
 	endm
 
 

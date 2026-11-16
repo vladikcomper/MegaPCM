@@ -83,9 +83,9 @@ DPCMLoop_Reload_DI:
 	ldi								; 16+3.3*
 	ld	d, SampleBuffer>>8					; 7	fix `d` in case of carry from `e`
 	PlaybackDPCM_InitDecoder_DI					; ???
-	jp	po, DPCMLoop_NormalPhase.ReadAheadExhausted2_DI		; 10	if bc == 0, branch
+	jp	po, DPCMLoop_ReadAheadExhausted2_DI			; 10	if bc == 0, branch
 
-	jp	DPCMLoop_NormalPhase
+	jr	DPCMLoop_NormalPhase.MainLoop_DI			; 12
 
 ; --------------------------------------------------------------
 ; DPCM: Main playback loop (readahead & playback)
@@ -96,111 +96,117 @@ DPCMLoop_Reload_DI:
 ;	hl	= ROM pos
 ; --------------------------------------------------------------
 
-DPCMLoop_NormalPhase_KeepNibble_SyncBlock_EXX:
-	exx								; 4
-	push	bc							; 11
-	ei								; 4
-	ld	b, 0							; 7
-	pop	bc							; 10
-	di								; 4
-	ret								; 10
-	; Cycles: 50
-
-; --------------------------------------------------------------
-
-DPCMLoop_NormalPhase_KeepNibble0_EXX_DI:
-	ld	iyh, a							; 8
-	call	DPCMLoop_NormalPhase_KeepNibble_SyncBlock_EXX		; 17+50
-	jr	DPCMLoop_NormalPhase.Nibble0_DI				; 12
-	; Cycles: 87
-
-; --------------------------------------------------------------
-DPCMLoop_NormalPhase_KeepNibble1_EXX_DI:
-	; FIXME: This, or `ld iyh, a` is probably not needed?
-	ld	a, iyh							; 8
-	call	DPCMLoop_NormalPhase_KeepNibble_SyncBlock_EXX		; 17+50
-	jr	DPCMLoop_NormalPhase.Nibble1_DI				; 12
-	; Cycles: 87
-
-; --------------------------------------------------------------
-DPCMLoop_NormalPhase_NoCycleStealing:
-	ld	a, 0h							; +7*	used as entry point to the loop for poor emulators
-									;	... that don't emulate cycle-stealing
 DPCMLoop_NormalPhase:
+
+.ReadAheadFull_OnNibble1_DI:
+	; Emulate "read-ahead" buffer read
+	ei								; 4
+	nop								; 4
+	nop								; 4
+	di								; 4
+	; FIXME: Correct cycles
+
+	call	DPCMLoop_RunNibble1UntilPitched				; ???
+
+	; Waste ??? cycles
+	ei								; 4
+	nop								; 4
+	nop								; 4
+	di								; 4
+	jr	.Nibble0_DI						; 12
+
+; --------------------------------------------------------------
+.keptNibble1_EXX_DI:
+	; WARNING! Should've wasted more cycles?
+	ld	a, iyh							; 8
+	ld	a, l							; 4
+	exx								; 4
+	PlaybackDPCM_ChkReadahead	e, d				; 8
+	jp	nc, .FetchAndNibble1_DI					; 10
+	; WARNING! Should've wasted 1 less cycle!
+	jr	.ReadAheadFull_OnNibble1_DI				; 12
+
+; --------------------------------------------------------------
+.keptNibble0_EXX_DI:
+	ld	iyh, a							; 8
+	ld	a, e							; 4
+	exx								; 4
+	PlaybackDPCM_ChkReadahead	e, d				; 8
+	jp	c, .ReadAheadFull_OnNibble0_DI				; 10
+	; WARNING! Should've wasted 1 less cycle!
+	; fallthrough
+
+; --------------------------------------------------------------
+; FIXME: Cycle stealing
+.MainLoop_DI:
 	; Handle "read-ahead" buffer (part 1)
+	ei								; 4	enable interrupts
 	ldi								; 16+3.3*
 	ld	d, SampleBuffer>>8					; 7	fix `d` in case of carry from `e`
-	jp	po, .ReadAheadExhausted2_DI				; 10/17	if bc == 0, branch (FIXME: This should waste more cycles than the branch below)
+	di								; 4
+	jp	po, DPCMLoop_ReadAheadExhausted2_DI			; 10	if bc == 0, branch (FIXME: This should waste more cycles than the branch below)
 
-.Nibble0_DI:
 	; Play Nibble 0 from `SampleBuffer`, decode Nibble 1 next
-	PlaybackDPCM_Run_Nibble0_DI DPCMLoop_NormalPhase_KeepNibble0_EXX_DI	; 85/52
+.Nibble0_DI:
+	PlaybackDPCM_Run_Nibble0_DI .keptNibble0_EXX_DI			; 85/52
 
 	; Handle "read-ahead" buffer (part 2)
-	ldi								; 16+3.3*
+	; WARNING! Cannot touch register A here!
+.FetchAndNibble1_DI:
 	ei								; 4	enable interrupts to catch interrupts (duh)
-	ld	d, SampleBuffer>>8					; 7	fix `d` in case of carry from `e` (NOTE: interrupts are still disabled 1 instruction after `ei`)
-	jp	po, .ReadAheadExhausted					; 10/17	if bc == 0, branch
+	ldi								; 16+3.3*
+	ld	d, SampleBuffer>>8					; 7	fix `d` in case of carry from `e` (thi)
+	di								; 4
+	jp	po, DPCMLoop_ReadAheadExhausted_DI			; 10	if bc == 0, branch
 
 	; Play Nibble 1 from `SampleBuffer`, decode Nibble 0 next
-.Nibble1:
-	di								; 4
 .Nibble1_DI:
-	PlaybackDPCM_Run_Nibble1_DI DPCMLoop_NormalPhase_KeepNibble1_EXX_DI	; 86/52
-
-	ei								; 4
+	PlaybackDPCM_Run_Nibble1_DI .keptNibble1_EXX_DI			; 86/52
 	PlaybackDPCM_ChkReadahead	e, d				; 8
-	di								; 4
-.sm1:	jp	nc, DPCMLoop_NormalPhase				; 10	NOTE: jump corrected to `DPCMLoop_NormalPhase_NoCycleStealing` if callibration is applied
+	jp	nc, .MainLoop_DI					; 10
 
 	; Total "DPCMLoop_NormalPhase" cycles: ~271 + 7* (per 2 samples) = 139 (per sample)
 	; *) additional cycles lost due to M68K bus access on average
-
+ 
 ; --------------------------------------------------------------
-.ReadAheadFull:
-	; Emulate "read-ahead" buffer read	
-	di								; 4
-	push	hl							; 11
-	adc	hl, hl							; 15
-	pop	hl							; 10
-
-	; Play Nibble 0 from `SampleBuffer`, decode Nibble 1 next
-	; FIXME: Should we really go back to `.Nibble0_DI`?
-	PlaybackDPCM_Run_Nibble0_DI DPCMLoop_NormalPhase_KeepNibble0_EXX_DI	; 85/52
-
-	; Waste 40 cycles
-	inc	hl							; 6
-	dec	hl							; 6
-	inc	hl							; 6
+.ReadAheadFull_OnNibble0_DI:
+	; Emulate "read-ahead" buffer read
 	ei								; 4
-	dec	hl							; 6
-	jr	.Nibble1						; 12
+	nop								; 4
+	nop								; 4
+	di								; 4
+	; FIXME: Correct cycles
+
+	call	DPCMLoop_RunNibble0UntilPitched				; ???
+
+	; Waste ??? cycles
+	ei								; 4
+	nop								; 4
+	nop								; 4
+	di								; 4
+	jr	.Nibble1_DI						; 12
 
 ; --------------------------------------------------------------
-.ReadAheadExhausted_KeepNibble1_EXX_DI:
-	ld	a, iyh							; 8
-	call	DPCMLoop_NormalPhase_KeepNibble_SyncBlock_EXX		; 17+50
-	jr	.ReadAheadExhausted_DI					; 12
-
+; DPCM: Read ahead exhausted handler
 ; --------------------------------------------------------------
-.ReadAheadExhausted:
-	di
 
-.ReadAheadExhausted_DI:
-	PlaybackDPCM_Run_Nibble1_DI  .ReadAheadExhausted_KeepNibble1_EXX_DI
+DPCMLoop_ReadAheadExhausted_DI:
+	; WARNING! Cannot touch register A here!
+	call	DPCMLoop_RunNibble1UntilPitched				; ???
 
-.ReadAheadExhausted2_DI:
+DPCMLoop_ReadAheadExhausted2_DI:
 	; NOTE: Enabling interrupts so we don't miss VBlank if it fires.
 	; Initial VBlank trigger lasts ~171 cycles, so we shouldn't disable
 	; interrupts for longer than that. Missing VBlank may mess up
 	; "DMA protection" (avoiding ROM access during VBlank)
 	ei
 
-.ReadAheadExhausted2:
 	; Are we done playing?
 	ld	a, (CurrentBank)
 	cp	(ix+sActiveSample.endBank)			; current bank is the last one?
-	jr	nz, DPCMLoop_NormalPhase_LoadNextBank		; if not, branch
+	jr	nz, DPCMLoop_LoadNextBank			; if not, branch
+
+	di
 	; fallthrough
 
 ; --------------------------------------------------------------
@@ -208,26 +214,27 @@ DPCMLoop_NormalPhase:
 ; --------------------------------------------------------------
 
 DPCMLoop_DrainPhase:
-	di							; 4
-.Nibble0_DI:
-	PlaybackDPCM_Run_Draining_Nibble0 .SubKeepNibble_EXX_DI
+	; FIXME: Waste cycles
+	ei
+	nop
+	nop
+	di
+
+	call	DPCMLoop_RunNibble0UntilPitched			; ???
 
 	; FIXME: Waste cycles
 	ei
 	nop
 	nop
-
 	di
-.Nibble1_DI:
-	PlaybackDPCM_Run_Draining_Nibble1 .SubKeepNibble_EXX_DI
+
+	call	DPCMLoop_RunNibble1UntilPitched			; ???
 	dec	a						; 4
-	ei							; 4
 	cp	e						; 4
 	jr	nz, DPCMLoop_DrainPhase				; 7/12
 
 ; --------------------------------------------------------------
-.Drained_EXX_DI:
-	exx
+.Drained_DI:
 
 	; NOTE: Enabling interrupts so we don't miss VBlank if it fires.
 	; Initial VBlank trigger lasts ~171 cycles, so we shouldn't disable
@@ -242,11 +249,26 @@ DPCMLoop_DrainPhase:
 	call	WaitVBlankEnd					; we must wait until start of next frame
 	jp	DPCMLoop_Reload_DI				; re-enter playback loop
 
+
 ; --------------------------------------------------------------
-.SubKeepNibble_EXX_DI:
+DPCMLoop_RunNibble0UntilPitched:
+	PlaybackDPCM_Run_Draining_Nibble0 DPCMLoop_SubKeepNibble_EXX_DI		; ???
+	ret									; 10
+	; Cycles: ???
+
+; --------------------------------------------------------------
+DPCMLoop_RunNibble1UntilPitched:
+	; WARNING! Cannot touch register A here!
+	PlaybackDPCM_Run_Draining_Nibble1 DPCMLoop_SubKeepNibble_EXX_DI		; ???
+	ret									; 10
+	; Cycles: ???
+
+; --------------------------------------------------------------
+DPCMLoop_SubKeepNibble_EXX_DI:
+	; FIXME: Optimize EXX switches
 	exx
 
-.SubKeepNibble_DI:
+.KeepNibbleLoop_DI:
 	; FIXME: Skip cycles
 	ei
 	push	af
@@ -260,16 +282,15 @@ DPCMLoop_DrainPhase:
 	add	iyl							; 8
 	ld	iyh, a							; 8
 	exx
-	jr	nc, .SubKeepNibble_DI
+	jr	nc, .KeepNibbleLoop_DI
 	exx
 	ret
-
 
 ; --------------------------------------------------------------
 ; DPCM: Loads next bank
 ; --------------------------------------------------------------
 
-DPCMLoop_NormalPhase_LoadNextBank:
+DPCMLoop_LoadNextBank:
 	; Prepare next bank id
 	inc	a
 
@@ -287,7 +308,7 @@ DPCMLoop_NormalPhase_LoadNextBank:
 	; Jump back to playback loop where we left off...
 	; TODO: Make sure lack of "readahead buffer full" check won't cause issues
 	di
-	jp	DPCMLoop_NormalPhase
+	jp	DPCMLoop_NormalPhase.MainLoop_DI
 
 ; --------------------------------------------------------------
 ; DPCM: Apply calibration for inaccurate emulators
@@ -297,10 +318,7 @@ DPCMLoop_NormalPhase_LoadNextBank:
 ; --------------------------------------------------------------
 
 DPCMLoop_ApplyCalibration:
-	ld	hl, DPCMLoop_NormalPhase.sm1+1
-	ld	(hl), DPCMLoop_NormalPhase_NoCycleStealing&0FFh
-	inc	hl
-	ld	(hl), DPCMLoop_NormalPhase_NoCycleStealing>>8
+	TraceException "Not implemented"
 	ret
 
 ; --------------------------------------------------------------
@@ -324,7 +342,6 @@ VBlankPhase_EnterNormal:
 
 	; FIXME: Do not allow to fully drain the buffer!
 	call	DPCMLoop_VBlankPhase.Nibble0
-	call	DPCMLoop_VBlankPhase.LastIteration		; finalize VBlank now
 
 	exx
 	ld	a, h						; HL points inside sample buffer after Nibble 0
@@ -332,19 +349,18 @@ VBlankPhase_EnterNormal:
 	exx
 	jr	nz, .ExitVBlankPhase				; if not, branch
 
-	PlaybackDPCM_Run_Draining_Nibble1 DPCMLoop_VBlankPhase.SubKeepNibble_EXX
+	call	DPCMLoop_RunNibble1UntilPitched
 
 .ExitVBlankPhase:
 	pop	bc
 	pop	af
 	ei							; 4
-	TraceMsg "Leaving VBlank handler (VBlankPhase_EnterNormal)"
 	ret
 
 ; --------------------------------------------------------------
 VBlankPhase_EnterAfterNibble0:
-	; ### Register A contains pitch in-between nibble 0 and 1
-	; ### FIXME: Doesn't matter during Drain phase, but still true?
+	; Register A contains pitch in-between nibble 0 and 1
+	; FIXME: Doesn't matter during drain phase but stull true?
 	pop	af
 	ld	iyh, a
 	push	af
@@ -354,7 +370,6 @@ VBlankPhase_EnterAfterNibble0:
 
 	; FIXME: Do not allow to fully drain the buffer!
 	call	DPCMLoop_VBlankPhase.Nibble1
-	call	DPCMLoop_VBlankPhase.LastIteration		; finalize VBlank now
 
 	exx
 	ld	a, h						; HL points inside sample buffer after Nibble 0
@@ -362,7 +377,7 @@ VBlankPhase_EnterAfterNibble0:
 	exx
 	jr	z, .ExitVBlankPhase				; if yes, branch
 
-	PlaybackDPCM_Run_Draining_Nibble0  DPCMLoop_VBlankPhase.SubKeepNibble_EXX
+	call	DPCMLoop_RunNibble0UntilPitched
 
 .ExitVBlankPhase:
 	pop	bc
@@ -370,7 +385,6 @@ VBlankPhase_EnterAfterNibble0:
 	; WARNING! Must update register A because pitch was refreshed!
 	ld	a, iyh
 	ei							; 4
-	TraceMsg "Leaving VBlank handler (VBlankPhase_EnterAfterNibble0)"
 	ret
 
 ; --------------------------------------------------------------
@@ -378,21 +392,14 @@ DPCMLoop_VBlankPhase:
 
 .Nibble0:
 	djnz	.Nibble0_Ok					; 13
-	ret
+	jr	.LastIteration
 
 .Nibble0_Ok:
 	PlaybackDPCM_Run_Draining_Nibble0  .SubKeepNibble_EXX	; 100/67
 
-	; FIXME: Verify this
-	; WARNING! Cannot touch register A inbetween Nibble 0/1 playback!
-	push	af						; 11
-	ld	a, 0FFh						; 7
-	ld	(VBlankActive), a				; 13
-	pop	af						; 10
-
 .Nibble1:
 	djnz	.Nibble1_Ok					; 13
-	ret
+	jr	.LastIteration
 
 .Nibble1_Ok:
 	PlaybackDPCM_Run_Draining_Nibble1 .SubKeepNibble_EXX	; 86/52
@@ -401,7 +408,6 @@ DPCMLoop_VBlankPhase:
 	nop							; 4
 	cp	e						; 4	are we drained?
 	jr	nz, DPCMLoop_VBlankPhase			; 12/7	if not, branch
-	ret
 
 .LastIteration:
 	exx
@@ -412,9 +418,7 @@ DPCMLoop_VBlankPhase:
 	exx
 	PlaybackDPCM_LoadPitch
 
-	rst	ProcessCommandInput				; 11+22	returns a=0 once driver input is processed
-	ld	(VBlankActive), a				; 13	report we're out of VBlank
-	ret							; 10
+	jp	ProcessCommandInput
 
 ; --------------------------------------------------------------
 .SubKeepNibble_EXX:
