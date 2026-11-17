@@ -95,13 +95,14 @@
 
 	macro	PlaybackDPCM_DecodeNibble0_EXHLA_EXX
 	ex	af, af'				; 4	a = previous sample
+	ld	e, (hl)				; 7	next DPCM byte
 	inc	l				; 4	next buffer byte
 	ex	de, hl				; 4
 	add	a, (hl)				; 7	a' = current sample
 	inc	h				; 4	use nibble 1 decode table next
 	ld	c, a				; 4	update sample
 	ex	af, af'				; 4
-	; Cycles: 31
+	; Cycles: 38
 	endm
 
 ; -----------------------------------------------------------------------------
@@ -112,9 +113,8 @@
 	ld	c, a				; 4	update sample
 	dec	h				; 4	use nibble 0 decode table next
 	ex	de, hl				; 4
-	ld	e, (hl)				; 7	next DPCM byte
 	ex	af, af'				; 4
-	; Cycles: 34
+	; Cycles: 27
 	endm
 
 ; -----------------------------------------------------------------------------
@@ -130,12 +130,12 @@
 	exx					; 4
 	ld	a, (bc)				; 7	a = last decoded sample (volume applied)
 	ld	(YM_Port0_Data), a		; 13	send it to YM
-	ld	a, iyh			; 8
-	add	iyl			; 8	run pitch
+	ld	a, iyh				; 8
+	add	iyl				; 8	run pitch
 	jr	nc, locNoPitch_EXX_DI		; 7/12	if not pitched, branch
-	PlaybackDPCM_DecodeNibble1_EXX		; 34	decode next nibble
+	PlaybackDPCM_DecodeNibble1_EXX		; 27	decode next nibble
 	exx					; 4
-	; Cycles: 85 (playback), 52 (no pitch)
+	; Cycles: 78 (playback), 52 (no pitch)
 	endm
 
 ; -----------------------------------------------------------------------------
@@ -147,10 +147,10 @@
 	ld	a, (bc)				; 7	a = last decoded sample (volume applied)
 	ld	(YM_Port0_Data), a		; 13	send it to YM
 	jr	nc, locNoPitch_EXX_DI		; 7/12	if not pitched, branch
-	PlaybackDPCM_DecodeNibble0_EXHLA_EXX	; 31	decode next nibble
+	PlaybackDPCM_DecodeNibble0_EXHLA_EXX	; 38	decode next nibble
 	ld	a, e				; 4	a = buffer pos
 	exx					; 4
-	; Cycles: 86 (playback), 52 (no pitch)
+	; Cycles: 93 (playback), 52 (no pitch)
 	endm
 
 
@@ -194,11 +194,10 @@
 	ld	(YM_Port0_Data), a		; 13	send to YM
 	ld	a, iyh				; 8
 	add	iyl				; 8	apply pitch
-	ld	iyh, a				; 8
 	call	nc, subKeepCurrent_EXX		; 10/17
-	PlaybackDPCM_DecodeNibble1_EXX		; 34	decode next nibble
+	PlaybackDPCM_DecodeNibble1_EXX		; 27	decode next nibble
 	exx					; 4
-	; Total cycles: 111? (playback), 67? (pitch)
+	; Total cycles: 81 (playback), 65 (keep current)
 	endm
 
 ; -----------------------------------------------------------------------------
@@ -206,14 +205,13 @@
 	; Decoding the second nibble from the same buffer doesn't need a drained check
 	macro	PlaybackDPCM_Run_Draining_Nibble1 subKeepCurrent_EXX
 	exx					; 4
-	ld	a, (bc)				; 7	apply volume
-	ld	(YM_Port0_Data), a		; 13	send to YM
-	ld	a, iyh				; 8
 	add	iyl				; 8	apply pitch
 	ld	iyh, a				; 8
+	ld	a, (bc)				; 7	apply volume
+	ld	(YM_Port0_Data), a		; 13	send to YM
 	call	nc, subKeepCurrent_EXX		; 10/17
-	PlaybackDPCM_DecodeNibble0_EXHLA_EXX	; 31	decode next nibble
+	PlaybackDPCM_DecodeNibble0_EXHLA_EXX	; 38	decode next nibble
 	ld	a, e				; 4	a = buffer pos
 	exx					; 4
-	; Cycles: 92? (playback), 52? (pitch)
+	; Cycles: 96 (playback), 65 (keep current)
 	endm

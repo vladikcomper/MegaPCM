@@ -100,8 +100,11 @@ DPCMLoop_NormalPhase:
 
 .ReadAheadFull_OnNibble1_DI:
 	; Emulate "read-ahead" buffer read
-	ei								; 4
 	nop								; 4
+	nop								; 4
+	ei								; 4
+	inc	hl							; 6
+	dec	hl							; 6
 	nop								; 4
 	di								; 4
 	; FIXME: Correct cycles
@@ -118,10 +121,10 @@ DPCMLoop_NormalPhase:
 ; --------------------------------------------------------------
 .keptNibble1_EXX_DI:
 	; WARNING! Should've wasted more cycles?
-	ld	a, iyh							; 8
 	ld	a, l							; 4
 	exx								; 4
 	PlaybackDPCM_ChkReadahead	e, d				; 8
+	ld	a, iyh							; 8
 	jp	nc, .FetchAndNibble1_DI					; 10
 	; WARNING! Should've wasted 1 less cycle!
 	jr	.ReadAheadFull_OnNibble1_DI				; 12
@@ -171,13 +174,17 @@ DPCMLoop_NormalPhase:
 ; --------------------------------------------------------------
 .ReadAheadFull_OnNibble0_DI:
 	; Emulate "read-ahead" buffer read
-	ei								; 4
 	nop								; 4
+	nop								; 4
+	ei								; 4
+	inc	hl							; 6
+	dec	hl							; 6
 	nop								; 4
 	di								; 4
 	; FIXME: Correct cycles
+	; WARNING! This should've wasted 2 more cycles!
 
-	call	DPCMLoop_RunNibble0UntilPitched				; ???
+	call	DPCMLoop_RunNibble0UntilPitched				; 17+95
 
 	; Waste ??? cycles
 	ei								; 4
@@ -192,7 +199,7 @@ DPCMLoop_NormalPhase:
 
 DPCMLoop_ReadAheadExhausted_DI:
 	; WARNING! Cannot touch register A here!
-	call	DPCMLoop_RunNibble1UntilPitched				; ???
+	call	DPCMLoop_RunNibble1UntilPitched				; 17+110
 
 DPCMLoop_ReadAheadExhausted2_DI:
 	; NOTE: Enabling interrupts so we don't miss VBlank if it fires.
@@ -214,24 +221,19 @@ DPCMLoop_ReadAheadExhausted2_DI:
 ; --------------------------------------------------------------
 
 DPCMLoop_DrainPhase:
-	; FIXME: Waste cycles
-	ei
-	nop
-	nop
-	di
+	call	DPCMLoop_RunNibble0UntilPitched			; 17+95
+	ei							; 4
+	nop							; 4
+	nop							; 4
+	di							; 4
 
-	call	DPCMLoop_RunNibble0UntilPitched			; ???
-
-	; FIXME: Waste cycles
-	ei
-	nop
-	nop
-	di
-
-	call	DPCMLoop_RunNibble1UntilPitched			; ???
+	call	DPCMLoop_RunNibble1UntilPitched			; 17+110
+	ei							; 4
+	nop							; 4
 	dec	a						; 4
+	di							; 4
 	cp	e						; 4
-	jr	nz, DPCMLoop_DrainPhase				; 7/12
+	jp	nz, DPCMLoop_DrainPhase				; 7/12
 
 ; --------------------------------------------------------------
 .Drained_DI:
@@ -252,39 +254,47 @@ DPCMLoop_DrainPhase:
 
 ; --------------------------------------------------------------
 DPCMLoop_RunNibble0UntilPitched:
-	PlaybackDPCM_Run_Draining_Nibble0 DPCMLoop_SubKeepNibble_EXX_DI		; ???
+	PlaybackDPCM_Run_Draining_Nibble0 DPCMLoop_KeepNibble_EXX_DI		; 81
 	ret									; 10
-	; Cycles: ???
+	; Cycles: 95
 
 ; --------------------------------------------------------------
 DPCMLoop_RunNibble1UntilPitched:
 	; WARNING! Cannot touch register A here!
-	PlaybackDPCM_Run_Draining_Nibble1 DPCMLoop_SubKeepNibble_EXX_DI		; ???
+	PlaybackDPCM_Run_Draining_Nibble1 DPCMLoop_KeepNibble2_EXX_DI		; 96
 	ret									; 10
-	; Cycles: ???
+	; Cycles: 110
 
 ; --------------------------------------------------------------
-DPCMLoop_SubKeepNibble_EXX_DI:
-	; FIXME: Optimize EXX switches
+DPCMLoop_KeepNibble_EXX_DI:
+	ld	iyh, a							; 8
+
+DPCMLoop_KeepNibble2_EXX_DI:
 	exx
 
 .KeepNibbleLoop_DI:
-	; FIXME: Skip cycles
-	ei
-	push	af
-	pop	af
-	di
+	; Waste 70 cycles
+	push	af							; 11
+	pop	af							; 10
+	push	hl							; 11
+	inc	hl							; 6
+	nop								; 4
+	nop								; 4
+	ei								; 4
+	dec	hl							; 6
+	pop	hl							; 10
+	di								; 4
+
 	; FIXME: Must be a macro
 	exx
-	ld	a, (bc)
-	ld	(YM_Port0_Data), a
+	ld	a, (bc)							; 7
+	ld	(YM_Port0_Data), a					; 13
 	ld	a, iyh							; 8
-	add	iyl							; 8
+	add	iyl							; 8	update pitch
 	ld	iyh, a							; 8
-	exx
-	jr	nc, .KeepNibbleLoop_DI
-	exx
-	ret
+	ret	c							; 5/11
+	exx								; 4
+	jr	.KeepNibbleLoop_DI					; 12
 
 ; --------------------------------------------------------------
 ; DPCM: Loads next bank
@@ -349,6 +359,8 @@ VBlankPhase_EnterNormal:
 	exx
 	jr	nz, .ExitVBlankPhase				; if not, branch
 
+	; NOTE: Must've read from ROM here, but luckily we can survive even pitch 1, which skips 256 samples
+	ld	a, iyh
 	call	DPCMLoop_RunNibble1UntilPitched
 
 .ExitVBlankPhase:
@@ -377,6 +389,7 @@ VBlankPhase_EnterAfterNibble0:
 	exx
 	jr	z, .ExitVBlankPhase				; if yes, branch
 
+	; NOTE: Must've read from ROM here, but luckily we can survive even pitch 1, which skips 256 samples
 	call	DPCMLoop_RunNibble0UntilPitched
 
 .ExitVBlankPhase:
@@ -395,17 +408,26 @@ DPCMLoop_VBlankPhase:
 	jr	.LastIteration
 
 .Nibble0_Ok:
-	PlaybackDPCM_Run_Draining_Nibble0  .SubKeepNibble_EXX	; 100/67
+	push	hl						; 11
+	pop	hl						; 10
+	; WARNING! Should've wasted 1 more cycle!
+	PlaybackDPCM_Run_Draining_Nibble0  .SubKeepNibble_EXX	; 81/65
 
 .Nibble1:
 	djnz	.Nibble1_Ok					; 13
 	jr	.LastIteration
 
 .Nibble1_Ok:
-	PlaybackDPCM_Run_Draining_Nibble1 .SubKeepNibble_EXX	; 86/52
+	push	hl						; 11
+	nop							; 4
+	nop							; 4
+	pop	hl						; 10
+
+	PlaybackDPCM_Run_Draining_Nibble1 .SubKeepNibble2_EXX	; 96/65
 	; FIXME: Do not allow to fully drain the buffer! (Double `dec`?)
 	dec	a						; 4
 	nop							; 4
+	; WARNING! BUG! Drained state ends VBlank phase early
 	cp	e						; 4	are we drained?
 	jr	nz, DPCMLoop_VBlankPhase			; 12/7	if not, branch
 
@@ -416,35 +438,42 @@ DPCMLoop_VBlankPhase:
 	PlaybackDPCM_LoadVolume_EXX
 	ld	c, iyl						; 8
 	exx
+	; FIXME: Pitch 0 makes VBlank permanent and breaks everything
 	PlaybackDPCM_LoadPitch
 
 	jp	ProcessCommandInput
 
 ; --------------------------------------------------------------
 .SubKeepNibble_EXX:
-	exx								; 4
-	jr	.SubKeepNibble_2					; 12
+	ld	iyh, a
 
-; --------------------------------------------------------------
+.SubKeepNibble2_EXX:
+	exx								; 4
+
 .SubKeepNibble:
-	djnz	.SubKeepNibble_2					; 13/8
+	djnz	.SubKeepNibble_Ok					; 13/8
 	inc	b							; 4	make upper `djnz` work ...
 	exx
 	ret
 
-.SubKeepNibble_2:
-	; FIXME: Skip cycles
-	push	af
-	pop	af
+.SubKeepNibble_Ok:
+	; Waste ?? cycles
+	push	af							; 11
+	pop	af							; 10
+	push	hl							; 11
+	nop								; 4
+	nop								; 4
+	nop								; 4
+	pop	hl							; 10
+	nop								; 4
 
 	; FIXME: Must be a macro
 	exx
-	ld	a, (bc)
-	ld	(YM_Port0_Data), a
+	ld	a, (bc)							; 7
+	ld	(YM_Port0_Data), a					; 13
 	ld	a, iyh							; 8
-	add	iyl							; 8
+	add	iyl							; 8	update pitch
 	ld	iyh, a							; 8
-	exx
-	jr	nc, .SubKeepNibble
-	exx
-	ret
+	ret	c							; 5/11
+	exx								; 4
+	jr	.SubKeepNibble					; 12
