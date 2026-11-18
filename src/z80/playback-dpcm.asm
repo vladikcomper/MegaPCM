@@ -188,30 +188,30 @@
 ;	af, Shadow registers
 ; -----------------------------------------------------------------------------
 
-	macro	PlaybackDPCM_Run_Draining_Nibble0	subKeepCurrent_EXX
+	macro	PlaybackDPCM_Run_Draining_Nibble0	locNoPitch_EXX
 	exx					; 4
 	ld	a, (bc)				; 7	apply volume
 	ld	(YM_Port0_Data), a		; 13	send to YM
 	ld	a, iyh				; 8
 	add	iyl				; 8	apply pitch
-	call	nc, subKeepCurrent_EXX		; 10/17
+	jr	nc, locNoPitch_EXX		; 7/12
 	PlaybackDPCM_DecodeNibble1_EXX		; 27	decode next nibble
 	exx					; 4
-	; Total cycles: 81 (playback), 65 (keep current)
+	; Total cycles: 78 (playback), 52 (keep current)
 	endm
 
 ; -----------------------------------------------------------------------------
 
 	; Decoding the second nibble from the same buffer doesn't need a drained check
-	macro	PlaybackDPCM_Run_Draining_Nibble1 subKeepCurrent_EXX
+	macro	PlaybackDPCM_Run_Draining_Nibble1 locNoPitch_EXX
 	exx					; 4
 	add	iyl				; 8	apply pitch
 	ld	iyh, a				; 8
 	ld	a, (bc)				; 7	apply volume
 	ld	(YM_Port0_Data), a		; 13	send to YM
-	call	nc, subKeepCurrent_EXX		; 10/17
+	jr	nc, locNoPitch_EXX		; 7/12
 	PlaybackDPCM_DecodeNibble0_EXHLA_EXX	; 38	decode next nibble
 	ld	a, e				; 4	a = buffer pos
 	exx					; 4
-	; Cycles: 96 (playback), 65 (keep current)
+	; Cycles: 93 (playback), 52 (keep current)
 	endm

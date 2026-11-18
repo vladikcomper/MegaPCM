@@ -33,6 +33,9 @@ InitDriver:
 	inc	l
 	ld	(hl), a
 
+	; Initialize various modules
+	CycleWaster_Init
+
 	; Mark driver as ready for operation
 	ld	a, 'R'
 	ld	(DriverReady), a

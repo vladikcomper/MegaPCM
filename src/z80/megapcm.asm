@@ -25,6 +25,7 @@
 
 	include	'vars.asm'
 	include	'trace.asm'			; trace support for Z80VM
+	include	'waste-cycles.defs.asm'		; waste cycles module defs
 	include	'playback-pcm.asm'		; normal mode playback macros for PCM streams
 	include	'playback-dpcm.asm'		; normal mode playback macros for DPCM streams
 	include	'playback-pcm-turbo.asm'	; "Turbo" mode playback macros for PCM streams
@@ -76,18 +77,17 @@
 	export	ERROR__UNKNOWN_COMMAND
 
 ; --------------------------------------------------------------
-; Entry point
+; Fast-call routines (for use with RST)
 ; --------------------------------------------------------------
 
+	; RST 00h - `Waste21Cycles`
 	org	00h
+
+	; NOTE: This is later overwritten for `waste21Cycles` macro by `CycleWaster_Init`
 Driver_Start:
 	di				; disable interrupts
 	im	1			; interrupt mode 1
 	jp	InitDriver
-
-; --------------------------------------------------------------
-; Fast-call routines (for use with RST)
-; --------------------------------------------------------------
 
 	; RST 08h - `SetBank` routine
 	; RST 10h - `SetBank2` routine
