@@ -128,7 +128,8 @@ DPCMTurboLoop_NormalPhase:
 	ei							; 4
 	; WARNING: If VBlank interrupt occurs here and VBlank phase fully drains the buffer
 	; it's not safe to proceed and play next samples from the buffer
-	; FIX: Don't let VBlank fully drain the buffer
+	; FIXME: Don't let VBlank fully drain the buffer?
+	; But if we do so, we may get a delay before playing next sample!
 	PlaybackDPCMTurbo_ChkReadaheadOk	e, d, DPCMTurboLoop_NormalPhase	; 18
 
 	; Total "DPCMTurboLoop_NormalPhase" cycles: ~175 + 7* (per 2 samples)
@@ -228,6 +229,7 @@ DPCMTurboLoop_DrainPhase:
 	bit	FLAGS_LOOP, (ix+sActiveSample.flags)		; is sample set to loop?
 	ret	z						; if not, return
 	; NOTE: `WaitVBlankEnd` auto-disables interrupts after execution
+	; WARNING! If we've just returned from VBlank drained, this skips one extra frame!
 	call	WaitVBlankEnd					; we must wait until start of next frame
 	jp	DPCMTurboLoop_Reload_DI				; re-enter playback loop
 

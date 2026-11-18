@@ -188,6 +188,24 @@
 ;	af, Shadow registers
 ; -----------------------------------------------------------------------------
 
+	macro	PlaybackDPCM_Run_Draining2_Nibble0	regReadAheadPtrLow, locDrained_EXX, locNoPitch_EXX
+	ld	a, regReadAheadPtrLow		; 4	a = read ahead position
+	exx					; 4
+	inc	a				; 4
+	cp	e				; 4
+	jr	z, locDrained_EXX		; 7/12
+	ld	a, (bc)				; 7	apply volume
+	ld	(YM_Port0_Data), a		; 13	send to YM
+	ld	a, iyh				; 8
+	add	iyl				; 8	apply pitch
+	jr	nc, locNoPitch_EXX		; 7/12
+	PlaybackDPCM_DecodeNibble1_EXX		; 27	decode next nibble
+	exx					; 4
+	; Total cycles: 97 (playback), 71 (no pitch), 28 (drained)
+	endm
+
+; -----------------------------------------------------------------------------
+
 	macro	PlaybackDPCM_Run_Draining_Nibble0	locNoPitch_EXX
 	exx					; 4
 	ld	a, (bc)				; 7	apply volume
@@ -197,7 +215,7 @@
 	jr	nc, locNoPitch_EXX		; 7/12
 	PlaybackDPCM_DecodeNibble1_EXX		; 27	decode next nibble
 	exx					; 4
-	; Total cycles: 78 (playback), 52 (keep current)
+	; Total cycles: 78 (playback), 52 (no pitch)
 	endm
 
 ; -----------------------------------------------------------------------------
@@ -213,5 +231,5 @@
 	PlaybackDPCM_DecodeNibble0_EXHLA_EXX	; 38	decode next nibble
 	ld	a, e				; 4	a = buffer pos
 	exx					; 4
-	; Cycles: 93 (playback), 52 (keep current)
+	; Cycles: 93 (playback), 52 (no pitch)
 	endm
