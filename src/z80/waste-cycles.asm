@@ -1,16 +1,16 @@
 
-; ==============================================================
-; --------------------------------------------------------------
+; ==============================================================================
+; ------------------------------------------------------------------------------
 ; Mega PCM 2.2
-; --------------------------------------------------------------
-; Cycle water for timing purposes
 ;
+; Cycle Waster module (definitions file)
+; ------------------------------------------------------------------------------
 ; (c) 2023-2026, Vladikcomper
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
 CycleWaster:	; This is a part of `WasteCycles` routine, see below
 
-.CYCLES_PER_LOOP: = 32	; should be power of 2!
+.CYCLES_PER_LOOP: = 32	; should be a power of 2!
 .CYCLES_OUTSIDE_LOOP: = 128
 
 	; Waste exactly .CYCLES_PER_LOOP-4 cycles
@@ -22,20 +22,20 @@ CycleWaster:	; This is a part of `WasteCycles` routine, see below
 	pop	de				; 10
 	ret					; 10
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; Accurately wastes the given number of cycles
-; --------------------------------------------------------------
-; WARNING: This routine expects relatively large numbers, more
-; than 256 cycles. Smaller waste loops should be done manually.
-; Waster works with a step of 4 cycles, meaning it may have up
-; to 3 cycle error, which is fine for large numbers.
+; ------------------------------------------------------------------------------
+; WARNING: This routine expects relatively large numbers, more than 256 cycles.
+; Smaller waste loops should be done manually.
+; Waster works with a step of 4 cycles, meaning it may have up to 3 cycle error,
+; which is fine for large numbers.
 ;
 ; INPUT:
 ;	hl	- Number of cycles to waste (min 256)
 ;
 ; USES:
 ;	af, hl
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
 WasteCycles:	; +17 cycles for `call WasteCycles`, included in .CYCLES_OUTSIDE_LOOP
 
@@ -70,7 +70,7 @@ WasteCycles:	; +17 cycles for `call WasteCycles`, included in .CYCLES_OUTSIDE_LO
 	; Assetion to ensure the jump trick above works
 	assert	(CycleWaster&0FFh) == 0
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 .waste98cycles:
 	pop	de				; 10
 	push	de				; 11

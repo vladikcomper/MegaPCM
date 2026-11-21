@@ -1,19 +1,19 @@
 
-; ==============================================================
-; --------------------------------------------------------------
+; ==============================================================================
+; ------------------------------------------------------------------------------
 ; Mega PCM 2.2
-; --------------------------------------------------------------
-; Turbo DPCM loop module
 ;
+; Turbo DPCM loop module
+; ------------------------------------------------------------------------------
 ; (c) 2023-2026, Vladikcomper
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; Loop initialization
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; INPUT:
 ;	ix	Pointer to `sSample` structure
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
 DPCMTurboLoop:	; Classic DPCM (Turbo mode)
 	di
@@ -35,7 +35,7 @@ DPCMTurboLoop:	; Classic DPCM (Turbo mode)
 
 	jp	DPCMTurboLoop_Cont
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 DPCMHQTurboLoop:	; DPCM-HQ (Turbo mode)
 	di
 
@@ -62,7 +62,7 @@ DPCMHQTurboLoop:	; DPCM-HQ (Turbo mode)
 	call	LoadDPCMTable_DI		; NOTE: This trashes *all* registers, so we have to do it after `LoadActiveSampleData_DI`
 	; fallthrough
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 DPCMTurboLoop_Cont:
 	ld	ix, ActiveSample
 
@@ -80,9 +80,9 @@ DPCMTurboLoop_Reload_DI:
 	ld	a, (ActiveSample+sActiveSample.startBank)
 	rst	SetBank__#CanRunEI
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; DPCM Turbo: Main playback loop (readahead & playback)
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; Registers:
 ;	a'	= Current sample (decoded)
 ;	bc	= Remaining length in ROM bank
@@ -92,7 +92,7 @@ DPCMTurboLoop_Reload_DI:
 ;	d'	= DPCM Decode Table base
 ;	e'	= DPCM byte
 ;	hl`	= Sample buffer pos (playback)
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
 	; Initial buffer fill
 	ldi							; 16+3.3*
@@ -136,7 +136,7 @@ DPCMTurboLoop_NormalPhase:
 	; Total "DPCMTurboLoop_NormalPhase" cycles: ~175 + 7* (per 2 samples)
 	; *) additional cycles lost due to M68K bus access on average
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 .ReadAheadFull:
 	; Spend 111 + 7* cycles here in total (we cannot handle "read-ahead" now)
 
@@ -162,7 +162,7 @@ DPCMTurboLoop_NormalPhase:
 	nop							; 4
 	jr	.Playback_Nibble1_DI				; 12
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; FIXME: Add sync loop after jumping after first `ldi`
 ; .ReadAheadExhausted_Sync_DI:
 ;	nop
@@ -185,9 +185,9 @@ DPCMTurboLoop_NormalPhase:
 	cp	(ix+sActiveSample.endBank)			; current bank is the last one?
 	jr	nz, DPCMTurboLoop_NormalPhase_LoadNextBank	; if not, branch
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; DPCM Turbo: Draining loop (playback only)
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
 DPCMTurboLoop_DrainPhase:
 	di							; 4
@@ -216,7 +216,7 @@ DPCMTurboLoop_DrainPhase:
 	; *) additional cycles lost due to M68K bus access on average
 
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 .Drained_EXX_DI:
 	exx
 
@@ -234,7 +234,7 @@ DPCMTurboLoop_DrainPhase:
 	call	WaitVBlankEnd					; we must wait until start of next frame
 	jp	DPCMTurboLoop_Reload_DI				; re-enter playback loop
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 DPCMTurboLoop_NormalPhase_LoadNextBank:
 	; Prepare next bank id
 	inc	a
@@ -254,12 +254,12 @@ DPCMTurboLoop_NormalPhase_LoadNextBank:
 	; TODO: Make sure lack of "readahead buffer full" check won't cause issues
 	jp	DPCMTurboLoop_NormalPhase
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; DPCM Turbo: Apply calibration for inaccurate emulators
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; NOTE: This is when finishing `CalibrationLoop`, only if
 ; calibration is required. Calibration cannot be reverted.
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
 DPCMTurboLoop_ApplyCalibration:
 	ld	hl, DPCMTurboLoop_NormalPhase.chkReadahead_sm1+1
@@ -268,9 +268,9 @@ DPCMTurboLoop_ApplyCalibration:
 	ld	(hl), DPCMTurboLoop_NormalPhase_NoCycleStealing>>8
 	ret
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; DPCM Turbo: VBlank loop (playback only)
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
 DPCMTurboLoop_VBlank_Loop_Drained_EXX:
 	; Waste 127 cycles
@@ -286,7 +286,7 @@ DPCMTurboLoop_VBlank_Loop_Drained_EXX:
 	inc	hl					; 6	 WARNING! Matches `dec hl` below
 	jp	DPCMTurboLoop_VBlankPhase.DrainSynced	; 12
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 DPCMTurboLoop_VBlank:
 	push	af
 	push	bc
@@ -295,7 +295,7 @@ DPCMTurboLoop_VBlank:
 	; This means in worst-case scenario, we must play 240 samples to survive VBlank.
 	ld	b, 240/2-1+1	; FIXME: Check this number
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 DPCMTurboLoop_VBlankPhase:
 	; Play nibble 0 in Draining mode
 	PlaybackDPCMTurbo_Run_Draining_Nibble0	e, DPCMTurboLoop_VBlank_Loop_Drained_EXX	; 60/24

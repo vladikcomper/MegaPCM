@@ -1,19 +1,19 @@
 
-; ==============================================================
-; --------------------------------------------------------------
+; ==============================================================================
+; ------------------------------------------------------------------------------
 ; Mega PCM 2.2
-; --------------------------------------------------------------
-; PCM loop module
 ;
+; PCM loop module
+; ------------------------------------------------------------------------------
 ; (c) 2023-2026, Vladikcomper
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; Loop initialization
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; INPUT:
 ;	ix	Pointer to `sSampleInput` structure
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
 PCMLoop:
 	di
@@ -45,14 +45,14 @@ PCMLoop_Reload_DI:
 	ld	a, (ActiveSample+sActiveSample.startBank)
 	rst	SetBank__#CanRunEI
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; PCM: Normal playback phase (readahead & playback)
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; Registers:
 ;	bc	= Remaining length in ROM bank
 ;	de 	= Sample buffer pos (read-ahead)
 ;	hl	= ROM pos
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
 PCMLoop_NormalPhase_NoCycleStealing:
 	ld	a, 0h						; +7*	used as entry point to the loop for poor emulators
@@ -74,7 +74,7 @@ PCMLoop_NormalPhase:
 	; Total "PCMLoop_NormalPhase" cycles: 135-136 + 6.6*
 	; *) additional cycles lost due to M68K bus access on average
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 .ReadAheadFull:
 	; Waste 53+7* cycles (we cannot handle "read-ahead" now)
 	push	af						; 11
@@ -87,7 +87,7 @@ PCMLoop_NormalPhase:
 	di							; 4
 	jr	.Playback_DI					; 12
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 .ReadAheadExhausted_DI:
 	; NOTE: Enabling interrupts so we don't miss VBlank if it fires.
 	; Initial VBlank trigger lasts ~171 cycles, so we shouldn't disable
@@ -106,9 +106,9 @@ PCMLoop_NormalPhase:
 	di							; NOTE: Disabling interrupts isn't necessary, but we do it for consistency anyways	jp	PCMLoop_Reload_DI				; otherwise, reload playback position
 	jp	PCMLoop_Reload_DI
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; PCM: Draining phase (playback only)
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
 PCMLoop_DrainPhase:
 	; Handle playback in draining mode
@@ -128,7 +128,7 @@ PCMLoop_DrainPhase:
 	; Total "PCMLoop_DrainPhase" cycles: 135-136 + 7*
 	; *) additional cycles lost due to M68K bus access on average
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 .Drained_EXX_DI:
 	exx
 
@@ -141,7 +141,7 @@ PCMLoop_DrainPhase:
 	; Return from the playback loop
 	ret
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 PCMLoop_NormalPhase_LoadNextBank:
 	; Prepare next bank id
 	ld	a, (CurrentBank)
@@ -162,12 +162,12 @@ PCMLoop_NormalPhase_LoadNextBank:
 	di
 	jp	PCMLoop_NormalPhase.Playback_DI
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; PCM: Apply calibration for inaccurate emulators
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; NOTE: This is called when finishing `CalibrationLoop`, only
 ; if calibration is required. Calibration cannot be reverted.
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
 PCMLoop_ApplyCalibration:
 	ld	hl, PCMLoop_NormalPhase.chkReadahead_sm1+1
@@ -176,9 +176,9 @@ PCMLoop_ApplyCalibration:
 	ld	(hl), PCMLoop_NormalPhase_NoCycleStealing>>8
 	ret
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; PCM: VBlank phase (playback only)
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
 PCMLoop_VBlank_Loop_DrainDoneSync_EXX:
 	; Waste 48 cycles
@@ -191,7 +191,7 @@ PCMLoop_VBlank_Loop_DrainDoneSync_EXX:
 	nop						; 4
 	jr	PCMLoop_VBlankPhase_Sync		; 12
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 PCMLoop_VBlank:
 	push	af
 	push	bc
@@ -200,7 +200,7 @@ PCMLoop_VBlank:
 	; This means in worst-case scenario, we must play 144 samples to survive VBlank.
 	ld	b, 144-3+1
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 PCMLoop_VBlankPhase:
 	; Handle sample playback in draining mode
 	Playback_Run_Draining	e, PCMLoop_VBlank_Loop_DrainDoneSync_EXX	; 71-72/24	playback one sample
@@ -222,7 +222,7 @@ PCMLoop_VBlankPhase_Sync:
 	nop						; 4
 	; WARNING! Should've wasted 1 more cycle!
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 PCMLoop_VBlankPhase_LastIteration:
 	; Handle sample playback and reload volume
 	Playback_Run_Draining_NoSync	e		; 71-72/28

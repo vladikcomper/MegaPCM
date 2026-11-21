@@ -1,19 +1,19 @@
 
-; ==============================================================
-; --------------------------------------------------------------
+; ==============================================================================
+; ------------------------------------------------------------------------------
 ; Mega PCM 2.2
-; --------------------------------------------------------------
-; Turbo PCM loop module
 ;
+; Turbo PCM loop module
+; ------------------------------------------------------------------------------
 ; (c) 2023-2026, Vladikcomper
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; Loop initialization
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; INPUT:
 ;	ix	Pointer to `sSampleInput` structure
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
 PCMTurboLoop:
 	di
@@ -45,14 +45,14 @@ PCMTurboLoop_Reload_DI:
 	ld	a, (ActiveSample+sActiveSample.startBank)
 	rst	SetBank__#CanRunEI
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; PCM-Turbo: Main playback loop (readahead & playback)
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; Registers:
 ;	bc	= Remaining length in ROM bank
 ;	de 	= Sample buffer pos (read-ahead)
 ;	hl	= ROM pos
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
 PCMTurboLoop_NormalPhase_NoCycleStealing:
 	ld	a, 0h						; +7*	used as entry point to the loop for poor emulators
@@ -74,7 +74,7 @@ PCMTurboLoop_NormalPhase:
 	; Total "PCMTurboLoop_NormalPhase" cycles: 105 + 7*
 	; *) additional cycles lost due to M68K bus access
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 .ReadAheadFull:
 	; Waste 53 + 7* cycles (we cannot handle "read-ahead" now)
 	push	hl						; 11
@@ -85,7 +85,7 @@ PCMTurboLoop_NormalPhase:
 	di							; 4
 	jr	.Playback_DI					; 12
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 .ReadAheadExhausted_DI:
 	; NOTE: Enabling interrupts so we don't miss VBlank if it fires.
 	; Initial VBlank trigger lasts ~171 cycles, so we shouldn't disable
@@ -104,9 +104,9 @@ PCMTurboLoop_NormalPhase:
 	di							; NOTE: Disabling interrupts isn't necessary, but we do it for consistency anyways
 	jp	PCMTurboLoop_Reload_DI				; otherwise, reload playback position
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; PCM-Turbo: Draining loop (playback only)
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
 PCMTurboLoop_DrainPhase:
 	; Handle playback in draining mode
@@ -124,7 +124,7 @@ PCMTurboLoop_DrainPhase:
 	; Total "PCMTurboLoop_DrainPhase" cycles: 105+*
 	; *) additional cycles lost due to M68K bus access	
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 .Drained_EXX_DI:
 	exx
 
@@ -137,7 +137,7 @@ PCMTurboLoop_DrainPhase:
 	; Return from the playback loop
 	ret
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 PCMTurboLoop_NormalPhase_LoadNextBank:
 	; Prepare next bank id
 	ld	a, (CurrentBank)
@@ -158,12 +158,12 @@ PCMTurboLoop_NormalPhase_LoadNextBank:
 	di
 	jp	PCMTurboLoop_NormalPhase.Playback_DI
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; PCM-Turbo: Apply calibration for inaccurate emulators
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; NOTE: This is when finishing `CalibrationLoop`, only if
 ; calibration is required. Calibration cannot be reverted.
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
 PCMTurboLoop_ApplyCalibration:
 	ld	hl, PCMTurboLoop_NormalPhase.chkReadahead_sm1+1
@@ -172,9 +172,9 @@ PCMTurboLoop_ApplyCalibration:
 	ld	(hl), PCMTurboLoop_NormalPhase_NoCycleStealing>>8
 	ret
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; PCM-Turbo: VBlank loop (playback only)
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
 PCMTurboLoop_VBlank_Loop_DrainDoneSync_EXX:
 	; Waste 17 cycles
@@ -183,7 +183,7 @@ PCMTurboLoop_VBlank_Loop_DrainDoneSync_EXX:
 	jp	PCMTurboLoop_VBlankPhase.FetchWindow	; 10
 	; WARNING! This wastes 1 extra cycle!
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 PCMTurboLoop_VBlank:
 	push	af
 	push	bc
@@ -192,7 +192,7 @@ PCMTurboLoop_VBlank:
 	; This means in worst-case scenario, we must play 191 samples to survive VBlank.
 	ld	b, 191-1+1
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 PCMTurboLoop_VBlankPhase:
 	; Handle sample playback in draining mode
 	PlaybackTurbo_Run_Draining	e, PCMTurboLoop_VBlank_Loop_DrainDoneSync_EXX	; 41/24

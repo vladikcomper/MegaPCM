@@ -1,16 +1,16 @@
 
-; =============================================================================
-; -----------------------------------------------------------------------------
+; ==============================================================================
+; ------------------------------------------------------------------------------
 ; Mega PCM 2.2
 ;
 ; Inline functions for turbo DPCM playback
-; -----------------------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; (c) 2023-2026, Vladikcomper
-; -----------------------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
-; -----------------------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; Initializes playback registers
-; -----------------------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; ARGUMENTS:
 ;	readaheadPtr - Initial readahead buffer pointer
 ;	dpcmDecodeTablesPtr - DPCM decode tables pointer
@@ -20,7 +20,7 @@
 ;	bc'	= YM Port 0 data
 ;	de'	= DPCM decode tables pointer
 ;	hl'	= Playback position (in SampleBuffer)
-; -----------------------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
 	macro	PlaybackDPCMTurbo_Init_DI readaheadPtr, dpcmDecodeTablesPtr
 	exx
@@ -33,7 +33,7 @@
 	exx
 	endm
 
-; -----------------------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; Executes playback tick/iteration in "normal" mode (playback + readahead)
 ;
 ; WARNING! This doesn't check if playback and readhead pointers clash!
@@ -43,7 +43,7 @@
 ; In the same loop, you must call `PlaybackDPCMTurbo_Run_Nibble0_DI`, then
 ; `PlaybackDPCMTurbo_Run_Nibble1_DI`.
 ; You cannot touch `a` register in-between calls!
-; -----------------------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
 	macro	PlaybackDPCMTurbo_Run_Nibble0_DI
 	exx					; 4
@@ -57,7 +57,7 @@
 	; Cycles: 41 (playback)
 	endm
 
-; -----------------------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
 	macro	PlaybackDPCMTurbo_Run_Nibble1_EXAF_DI
 	; Set by `PlaybackDPCMTurbo_Run_Nibble0_DI`:
@@ -77,10 +77,10 @@
 	endm
 
 
-; -----------------------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; Checks whether readahead buffer can accept more samples
 ; Should be used after `PlaybackDPCMTurbo_Run_DI`
-; -----------------------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; ARGUMENTS:
 ;	regReadAheadPtrLow - Low byte of readahead position (c, e, l)
 ;	regValue05h - register that contains value of 05h
@@ -91,7 +91,7 @@
 ;
 ; USES:
 ;	af, Shadow registers
-; -----------------------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
 	; FIXME: This is likely the same routine as for other streams
 	macro	PlaybackDPCMTurbo_ChkReadaheadOk	regReadAheadPtrLow, regValue05h, locReadaheadOk
@@ -102,16 +102,16 @@
 	; Cycles: 18
 	endm
 
-; -----------------------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; Executes playback tick/iteration in "draining" mode
-; -----------------------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; ARGUMENTS:
 ;	regReadAheadPtrLow - Low byte of readahead position (c, e, l)
 ;	locDrained_EXX - location to jump if drained (exx in effect!)
 ;
 ; USES:
 ;	af, Shadow registers
-; -----------------------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
 	macro	PlaybackDPCMTurbo_Run_Draining_Nibble0	regReadAheadPtrLow, locDrained_EXX
 	ld	a, regReadAheadPtrLow		; 4	a = read ahead position
@@ -129,7 +129,7 @@
 	; Total cycles: 60 (playback), 24 (drained)
 	endm
 
-; -----------------------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
 	; Decoding the second nibble from the same buffer doesn't need a drained check
 	macro	PlaybackDPCMTurbo_Run_Draining_Nibble1
