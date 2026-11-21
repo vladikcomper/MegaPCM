@@ -14,10 +14,10 @@
 
 	assert $ == 38h	; VBlank handler must be located at offset 38h
 
-VBlank:
+VBlank__#NoEXX:
 	jp	VoidInterrupt	; NOTE: self-modifying code
 
-VBlankRoutine:	equ	VBlank+1
+VBlankRoutine:	equ	VBlank__#NoEXX+1
 
 ; -----------------------------------------------------------------------------
 VoidInterrupt:

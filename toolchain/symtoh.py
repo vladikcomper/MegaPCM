@@ -72,7 +72,7 @@ def main():
 	with open(args.outputFilename, 'w') as outputFilename:
 		for symbol in symbols:
 			if args.outputFormat == 'h':
-				outputFilename.write(f'#define\t{args.prefix}{symbol.label.replace(".", "_")}\t0x{symbol.offset:x}\n')
+				outputFilename.write(f'#define\t{args.prefix}{symbol.label.replace(".", "_").replace("#", "_")}\t0x{symbol.offset:x}\n')
 			elif args.outputFormat == 'asm':
 				outputFilename.write(f'{args.prefix}{symbol.label}:\tequ ${symbol.offset:x}\n')
 

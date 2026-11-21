@@ -43,7 +43,7 @@ PCMLoop_Reload_DI:
 	; Set initial ROM bank ...
 	ei							; 4
 	ld	a, (ActiveSample+sActiveSample.startBank)
-	rst	SetBank
+	rst	SetBank__#CanRunEI
 
 ; --------------------------------------------------------------
 ; PCM: Normal playback phase (readahead & playback)
@@ -156,7 +156,7 @@ PCMLoop_NormalPhase_LoadNextBank:
 .length_ok:
 
 	; Switch to the next ROM bank
-	rst	SetBank2
+	rst	SetBank2__#RunsEI
 
 	; Jump back to playback loop where we left off...
 	di

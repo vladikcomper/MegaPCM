@@ -65,7 +65,7 @@ FLAGS_SAMPLE:	equ	7		; bit 3 of priority, also indicates this slot is a playable
 
 
 ; NOTE: This variable is a part of self-modifying instruction in `SetBank:`
-CurrentBank:	equ	SetBank.sm1+1		; currently loaded bank
+CurrentBank:	equ	SetBank__#CanRunEI.sm1+1; currently loaded bank
 
 ; NOTE: This variable is a part of self-modifying instruction in `ProcessCommandInput:`
 CommandInput:	equ	ProcessCommandInput.sm1+1; command input byte (written by the M68K):
@@ -115,6 +115,7 @@ LoopIdCopy:		ds	1		; id of previously active loop (saved by `PauseLoop` for inst
 StackCopy:		dw	1		; stores a copy of stack pointer
 VBlankRoutineCopy:	dw	1		; stores previous VBlank routine for nested loops
 
+; FIXME: Remove this
 VBlankActive:		ds	1		; set if inside VBlank
 CalibrationApplied:	ds	1		; set if calibration is applied for crappy emulators
 CalibrationScore_ROM:	dw	1		; ROM read count per frame reported by calibration loop

@@ -20,6 +20,10 @@ InitDriver:
 	; Initialize stack
 	ld	sp, Stack
 
+	; Initialize various modules
+	SetBank_Init
+	CycleWaster_Init
+
 	; Enter calibration loop, which lasts 3-4 frames
 	call	CalibrationLoop
 
@@ -32,9 +36,6 @@ InitDriver:
 	ld	(hl), a
 	inc	l
 	ld	(hl), a
-
-	; Initialize various modules
-	CycleWaster_Init
 
 	; Mark driver as ready for operation
 	ld	a, 'R'

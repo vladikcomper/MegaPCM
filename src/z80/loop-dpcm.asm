@@ -52,7 +52,8 @@ DPCMHQLoop:	; DPCM-HQ
 
 	; Set initial ROM bank (required for reading the header)
 	ld	a, (ActiveSample+sActiveSample.startBank)
-	rst	SetBank
+	rst	SetBank__#CanRunEI
+	di
 
 	; Load DPCM delta table based on last byte from the header (read back to header)
 	ld	hl, (ActiveSample+sActiveSample.startOffset)
@@ -77,7 +78,8 @@ DPCMLoop_Reload_DI:
 
 	; Set initial ROM bank ...
 	ld	a, (ActiveSample+sActiveSample.startBank)
-	rst	SetBank
+	rst	SetBank__#CanRunEI
+	di
 
 	; Initial buffer fill
 	ldi								; 16+3.3*
@@ -334,7 +336,7 @@ DPCMLoop_LoadNextBank:
 .length_ok:
 
 	; Switch to the next ROM bank
-	rst	SetBank2
+	rst	SetBank2__#RunsEI
 
 	; Jump back to playback loop where we left off...
 	; TODO: Make sure lack of "readahead buffer full" check won't cause issues

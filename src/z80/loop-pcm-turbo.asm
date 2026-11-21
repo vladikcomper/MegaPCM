@@ -43,7 +43,7 @@ PCMTurboLoop_Reload_DI:
 	; Set initial ROM bank ...
 	ei
 	ld	a, (ActiveSample+sActiveSample.startBank)
-	rst	SetBank
+	rst	SetBank__#CanRunEI
 
 ; --------------------------------------------------------------
 ; PCM-Turbo: Main playback loop (readahead & playback)
@@ -152,7 +152,7 @@ PCMTurboLoop_NormalPhase_LoadNextBank:
 .length_ok:
 
 	; Switch to the next ROM bank
-	rst	SetBank2
+	rst	SetBank2__#RunsEI
 
 	; Jump back to playback loop where we left off...
 	di
