@@ -17,49 +17,22 @@
 
 DPCMLoop:	; Classic DPCM
 	di
-
 	TraceMsg "Entering DPCMLoop"
 
 	ld	a, LOOP_DPCM
-	ld	(LoopId), a
-
-	; Setup VInt ...
 	ld	hl, DPCMLoop_VBlank
-	ld	(VBlankRoutine), hl
+	call	SetupDPCMLoop
 
-	call	LoadActiveSampleData_DI		; `ActiveSample` is initialized with data from `ix`
-
-	; Load DPCM delta table #0
-	ld	hl, DPCM_DeltaTable_0
-	call	LoadDPCMTable2_DI		; NOTE: This trashes *all* registers, so we have to do it after `LoadActiveSampleData_DI`
-
-	jp	DPCMLoop_Cont
+	jr	DPCMLoop_Cont
 
 ; ------------------------------------------------------------------------------
 DPCMHQLoop:	; DPCM-HQ
 	di
-
 	TraceMsg "Entering DPCMHQLoop"
 
 	ld	a, LOOP_DPCM_HQ
-	ld	(LoopId), a
-
-	; Setup VInt ...
 	ld	hl, DPCMLoop_VBlank
-	ld	(VBlankRoutine), hl
-
-	call	LoadActiveSampleData_DI		; `ActiveSample` is initialized with data from `ix`
-
-	; Set initial ROM bank (required for reading the header)
-	ld	a, (ActiveSample+sActiveSample.startBank)
-	rst	SetBank__#CanRunEI
-	di
-
-	; Load DPCM delta table based on last byte from the header (read back to header)
-	ld	hl, (ActiveSample+sActiveSample.startOffset)
-	dec	l				; move back to read last byte of the header (we're sure this won't cross the bank boundary or even 256-byte boundary)
-	ld	a, (hl)				; a = Delta table index * 10h
-	call	LoadDPCMTable_DI		; NOTE: This trashes *all* registers, so we have to do it after `LoadActiveSampleData_DI`
+	call	SetupDPCMHQLoop
 	; fallthrough
 
 ; ------------------------------------------------------------------------------

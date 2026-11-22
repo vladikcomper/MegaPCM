@@ -109,7 +109,7 @@
 
 	include 'process-command-input-2.asm'
 	include	'play-sample.asm'
-	include	'load-dpcm-table.asm'
+	include	'loop-dpcm-common.asm'
 
 ; ------------------------------------------------------------------------------
 ; Mega PCM loops (Part 1)
