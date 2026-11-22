@@ -22,7 +22,7 @@
 ;	hl'	= Playback position (in SampleBuffer)
 ; ------------------------------------------------------------------------------
 
-	macro	PlaybackDPCMTurbo_Init_DI readaheadPtr, dpcmDecodeTablesPtr
+	macro	DPCMTurbo_Init_DI readaheadPtr, dpcmDecodeTablesPtr
 	exx
 	ex	af, af'
 	ld	a, 80h				; a' = initial sample
@@ -40,12 +40,12 @@
 ; Make sure to buffer at least 2 samples ahead of time before calling this!
 ;
 ; WARNING! These macros are designed for unrolled loop (2 nibbles per loop).
-; In the same loop, you must call `PlaybackDPCMTurbo_Run_Nibble0_DI`, then
-; `PlaybackDPCMTurbo_Run_Nibble1_DI`.
+; In the same loop, you must call `DPCMTurbo_Run_Nibble0_DI`, then
+; `DPCMTurbo_Run_Nibble1_DI`.
 ; You cannot touch `a` register in-between calls!
 ; ------------------------------------------------------------------------------
 
-	macro	PlaybackDPCMTurbo_Run_Nibble0_DI
+	macro	DPCMTurbo_Run_Nibble0_DI
 	exx					; 4
 	ld	e, (hl)				; 7	e' = DPCM byte
 	ex	de, hl				; 4
@@ -59,8 +59,8 @@
 
 ; ------------------------------------------------------------------------------
 
-	macro	PlaybackDPCMTurbo_Run_Nibble1_EXAF_DI
-	; Set by `PlaybackDPCMTurbo_Run_Nibble0_DI`:
+	macro	DPCMTurbo_Run_Nibble1_EXAF_DI
+	; Set by `DPCMTurbo_Run_Nibble0_DI`:
 	; a'	= previous sample
 	; de'	= sample buffer pointer
 	; hl'	= DPCM decode table for nibble 1
@@ -79,7 +79,7 @@
 
 ; ------------------------------------------------------------------------------
 ; Checks whether readahead buffer can accept more samples
-; Should be used after `PlaybackDPCMTurbo_Run_DI`
+; Should be used after `DPCMTurbo_Run_DI`
 ; ------------------------------------------------------------------------------
 ; ARGUMENTS:
 ;	regReadAheadPtrLow - Low byte of readahead position (c, e, l)
@@ -93,8 +93,7 @@
 ;	af, Shadow registers
 ; ------------------------------------------------------------------------------
 
-	; FIXME: This is likely the same routine as for other streams
-	macro	PlaybackDPCMTurbo_ChkReadaheadOk	regReadAheadPtrLow, regValue05h, locReadaheadOk
+	macro	DPCMTurbo_ChkReadaheadOk	regReadAheadPtrLow, regValue05h, locReadaheadOk
 	sub	regReadAheadPtrLow		; 4	a = buffer position - regReadAheadPtrLow
 	sub	regValue05h			; 4	a = buffer position - regReadAheadPtrLow - 5
 @.chkReadahead_sm1:		; points to self-modifying code (allows to overwrite `locReadaheadOk` for cycle calibration)
@@ -113,7 +112,7 @@
 ;	af, Shadow registers
 ; ------------------------------------------------------------------------------
 
-	macro	PlaybackDPCMTurbo_Run_Draining_Nibble0	regReadAheadPtrLow, locDrained_EXX
+	macro	DPCMTurbo_Run_Draining_Nibble0	regReadAheadPtrLow, locDrained_EXX
 	ld	a, regReadAheadPtrLow		; 4	a = read ahead position
 	exx					; 4
 	cp	l				; 4
@@ -132,7 +131,7 @@
 ; ------------------------------------------------------------------------------
 
 	; Decoding the second nibble from the same buffer doesn't need a drained check
-	macro	PlaybackDPCMTurbo_Run_Draining_Nibble1
+	macro	DPCMTurbo_Run_Draining_Nibble1
 	exx					; 4
 	ex	af, af'				; 4
 	add	a, (hl)				; 7	a' = current sample

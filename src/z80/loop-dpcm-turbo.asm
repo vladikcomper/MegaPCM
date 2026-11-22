@@ -68,7 +68,7 @@ DPCMTurboLoop_Cont:
 
 DPCMTurboLoop_Reload_DI:
 	; Init playback registers ...
-	PlaybackDPCMTurbo_Init_DI	SampleBuffer, DPCMTables
+	DPCMTurbo_Init_DI SampleBuffer, DPCMTables
 
 	; Init read ahead registers ...
 	ld	de, SampleBuffer
@@ -107,7 +107,7 @@ DPCMTurboLoop_NormalPhase_NoCycleStealing:
 DPCMTurboLoop_NormalPhase:
 	; Decode and play Nibble 0 from `SampleBuffer`
 	di							; 4
-	PlaybackDPCMTurbo_Run_Nibble0_DI			; 41	af <=> af', de' <=> hl'
+	DPCMTurbo_Run_Nibble0_DI				; 41	af <=> af', de' <=> hl'
 
 	; WARNING! Do not enable interrupts between Nibble 0 and Nibble 1 playback
 
@@ -123,7 +123,7 @@ DPCMTurboLoop_NormalPhase:
 
 .Playback_Nibble1_DI:
 	; Decode and play Nibble 1 from the sample buffer
-	PlaybackDPCMTurbo_Run_Nibble1_EXAF_DI			; 42	af <=> af', de' <=> hl'
+	DPCMTurbo_Run_Nibble1_EXAF_DI				; 42	af <=> af', de' <=> hl'
 
 	; WARNING! Make sure no more than 170 cycles have passed since interrupts were disabled
 	ei							; 4
@@ -131,7 +131,7 @@ DPCMTurboLoop_NormalPhase:
 	; it's not safe to proceed and play next samples from the buffer
 	; FIXME: Don't let VBlank fully drain the buffer?
 	; But if we do so, we may get a delay before playing next sample!
-	PlaybackDPCMTurbo_ChkReadaheadOk	e, d, DPCMTurboLoop_NormalPhase	; 18
+	DPCMTurbo_ChkReadaheadOk e, d, DPCMTurboLoop_NormalPhase	; 18
 
 	; Total "DPCMTurboLoop_NormalPhase" cycles: ~175 + 7* (per 2 samples)
 	; *) additional cycles lost due to M68K bus access on average
@@ -147,7 +147,7 @@ DPCMTurboLoop_NormalPhase:
 
 	; Decode and play Nibble 0 from the sample buffer
 	di							; 4
-	PlaybackDPCMTurbo_Run_Nibble0_DI			; 41	af <=> af', de' <=> hl'
+	DPCMTurbo_Run_Nibble0_DI			; 41	af <=> af', de' <=> hl'
 
 	; Sync block (post-playback)
 	push	af						; 11
@@ -170,7 +170,7 @@ DPCMTurboLoop_NormalPhase:
 
 .ReadAheadExhausted_DI:
 	; Decode and play Nibble 1 from the sample buffer
-	PlaybackDPCMTurbo_Run_Nibble1_EXAF_DI			; 42	af <=> af', de' <=> hl'
+	DPCMTurbo_Run_Nibble1_EXAF_DI				; 42	af <=> af', de' <=> hl'
 	; Can use `af` now
 
 .ReadAheadExhausted2_DI:
@@ -193,7 +193,7 @@ DPCMTurboLoop_DrainPhase:
 	di							; 4
 	
 	; Decode and play Nibble 0 from the sample buffer + drain check
-	PlaybackDPCMTurbo_Run_Draining_Nibble0	e, .Drained_EXX_DI	; 60/24
+	DPCMTurbo_Run_Draining_Nibble0 e, .Drained_EXX_DI	; 60/24
 
 	; Waste 48 cycles
 	; WARNING! Do not enable interrupts between Nibble 0 and Nibble 1 playback
@@ -205,7 +205,7 @@ DPCMTurboLoop_DrainPhase:
 	dec	hl						; 6
 
 	; Decode and play Nibble 1 from the sample buffer
-	PlaybackDPCMTurbo_Run_Draining_Nibble1			; 42
+	DPCMTurbo_Run_Draining_Nibble1				; 42
 
 	; Waste 28 cycles
 	ei							; 4
@@ -214,7 +214,6 @@ DPCMTurboLoop_DrainPhase:
 	jr	DPCMTurboLoop_DrainPhase			; 12
 	; Total "DPCMTurboLoop_DrainPhase" cycles: 175 + 7*
 	; *) additional cycles lost due to M68K bus access on average
-
 
 ; ------------------------------------------------------------------------------
 .Drained_EXX_DI:
@@ -298,7 +297,7 @@ DPCMTurboLoop_VBlank:
 ; ------------------------------------------------------------------------------
 DPCMTurboLoop_VBlankPhase:
 	; Play nibble 0 in Draining mode
-	PlaybackDPCMTurbo_Run_Draining_Nibble0	e, DPCMTurboLoop_VBlank_Loop_Drained_EXX	; 60/24
+	DPCMTurbo_Run_Draining_Nibble0 e, DPCMTurboLoop_VBlank_Loop_Drained_EXX	; 60/24
 
 	; Slightly late, but report we're in VBlank
 	ld	a, 0FFh					; 7
@@ -310,7 +309,7 @@ DPCMTurboLoop_VBlankPhase:
 	inc	hl					; 6	 WARNING! Matches `dec hl` below
 
 	; Play nibble 1 in Draining mode
-	PlaybackDPCMTurbo_Run_Draining_Nibble1		; 42
+	DPCMTurbo_Run_Draining_Nibble1			; 42
 
 .DrainSynced:
 	; Waste 31 cycles

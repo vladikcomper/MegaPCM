@@ -31,7 +31,7 @@ PCMTurboLoop:
 	ld	ix, ActiveSample
 
 	; Init playback registers ...
-	PlaybackTurbo_Init_DI	SampleBuffer
+	PCMTurbo_Init_DI SampleBuffer
 
 	; Init read ahead registers ...
 	ld	de, SampleBuffer
@@ -68,9 +68,9 @@ PCMTurboLoop_NormalPhase:
 
 	; Handle playback
 .Playback_DI:
-	PlaybackTurbo_Run_DI					; 30	playback a buffered sample
+	PCMTurbo_Run_DI						; 30	playback a buffered sample
 	ei							; 4	we only allow interrupts before buffering samples
-	PlaybackTurbo_ChkReadaheadOk	e, d, PCMTurboLoop_NormalPhase	; 18
+	PCMTurbo_ChkReadaheadOk	e, d, PCMTurboLoop_NormalPhase	; 18
 	; Total "PCMTurboLoop_NormalPhase" cycles: 105 + 7*
 	; *) additional cycles lost due to M68K bus access
 
@@ -111,7 +111,7 @@ PCMTurboLoop_NormalPhase:
 PCMTurboLoop_DrainPhase:
 	; Handle playback in draining mode
 	di							; 4
-	PlaybackTurbo_Run_Draining	e, .Drained_EXX_DI	; 41/24
+	PCMTurbo_Run_Draining e, .Drained_EXX_DI		; 41/24
 	ei							; 4
 
 	; Waste 56+7* cycles (instead of handling readahead)
@@ -195,7 +195,7 @@ PCMTurboLoop_VBlank:
 ; ------------------------------------------------------------------------------
 PCMTurboLoop_VBlankPhase:
 	; Handle sample playback in draining mode
-	PlaybackTurbo_Run_Draining	e, PCMTurboLoop_VBlank_Loop_DrainDoneSync_EXX	; 41/24
+	PCMTurbo_Run_Draining e, PCMTurboLoop_VBlank_Loop_DrainDoneSync_EXX	; 41/24
 
 .FetchWindow:
 	; Slightly late, but report we're in VBlank
@@ -214,7 +214,7 @@ PCMTurboLoop_VBlankPhase:
 .LastIteration:
 	; Handle sample playback in the last iteration
 	nop						; 4
-	PlaybackTurbo_Run_Draining_NoSync	e	; 41/24
+	PCMTurbo_Run_Draining_NoSync e			; 41/24
 
 	rst	ProcessCommandInput			; 11+22	returns a=0 once driver input is processed
 

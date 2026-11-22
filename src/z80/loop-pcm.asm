@@ -31,7 +31,7 @@ PCMLoop:
 	ld	ix, ActiveSample
 
 	; Init playback registers ...
-	Playback_Init_DI	SampleBuffer			; 106
+	PCM_Init_DI SampleBuffer				; 106
 
 	; Init read ahead registers ...
 	ld	de, SampleBuffer				; 10
@@ -68,9 +68,9 @@ PCMLoop_NormalPhase:
 
 	; Handle playback
 .Playback_DI:
-	Playback_Run_DI						; 60-61	playback a buffered sample
+	PCM_Run_DI						; 60-61	playback a buffered sample
 	ei							; 4	we only allow interrupts before buffering samples
-	Playback_ChkReadaheadOk	e, d, PCMLoop_NormalPhase	; 18
+	PCM_ChkReadaheadOk e, d, PCMLoop_NormalPhase		; 18
 	; Total "PCMLoop_NormalPhase" cycles: 135-136 + 6.6*
 	; *) additional cycles lost due to M68K bus access on average
 
@@ -113,7 +113,7 @@ PCMLoop_NormalPhase:
 PCMLoop_DrainPhase:
 	; Handle playback in draining mode
 	di								; 4
-	Playback_Run_Draining	e, .Drained_EXX_DI			; 71-72
+	PCM_Run_Draining e, .Drained_EXX_DI				; 71-72
 	ei								; 4
 
 	; Waste 56+7* cycles (instead of handling readahead)
@@ -203,7 +203,7 @@ PCMLoop_VBlank:
 ; ------------------------------------------------------------------------------
 PCMLoop_VBlankPhase:
 	; Handle sample playback in draining mode
-	Playback_Run_Draining	e, PCMLoop_VBlank_Loop_DrainDoneSync_EXX	; 71-72/24	playback one sample
+	PCM_Run_Draining e, PCMLoop_VBlank_Loop_DrainDoneSync_EXX	; 71-72/24	playback one sample
 
 PCMLoop_VBlankPhase_Sync:
 	; Slightly late, but report we're in VBlank
@@ -225,17 +225,17 @@ PCMLoop_VBlankPhase_Sync:
 ; ------------------------------------------------------------------------------
 PCMLoop_VBlankPhase_LastIteration:
 	; Handle sample playback and reload volume
-	Playback_Run_Draining_NoSync	e		; 71-72/28
+	PCM_Run_Draining_NoSync	e			; 71-72/28
 	exx						; 4
-	Playback_LoadVolume_EXX				; 45
+	PCM_LoadVolume_EXX				; 45
 	exx						; 4
 	nop						; 4
 	or	00h					; 7
 	or	00h					; 7
 
 	; Handle sample playback and reload pitch
-	Playback_Run_Draining_NoSync	e		; 71-72/28
-	Playback_LoadPitch				; 21	reload pitch
+	PCM_Run_Draining_NoSync	e			; 71-72/28
+	PCM_LoadPitch					; 21	reload pitch
 
 	rst	ProcessCommandInput			; 11+22	returns a=0 once driver input is processed
 
@@ -245,7 +245,7 @@ PCMLoop_VBlankPhase_LastIteration:
 	nop						; 4
 
 	; Handle sample playback one last time
-	Playback_Run_Draining_NoSync	e		; 71-72/28
+	PCM_Run_Draining_NoSync	e			; 71-72/28
 
 	pop	bc					; 10
 	pop	af					; 10

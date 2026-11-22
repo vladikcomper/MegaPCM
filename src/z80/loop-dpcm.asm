@@ -68,7 +68,7 @@ DPCMLoop_Cont:
 
 DPCMLoop_Reload_DI:
 	; Init playback registers ...
-	PlaybackDPCM_Init_DI	SampleBuffer, DPCMTables
+	DPCM_Init_DI	SampleBuffer, DPCMTables
 
 	; Init read ahead registers ...
 	ld	de, SampleBuffer
@@ -84,7 +84,7 @@ DPCMLoop_Reload_DI:
 	; Initial buffer fill
 	ldi								; 16+3.3*
 	ld	d, SampleBuffer>>8					; 7	fix `d` in case of carry from `e`
-	PlaybackDPCM_InitDecoder_DI					; ???
+	DPCM_InitDecoder_DI						; 50
 	jp	po, DPCMLoop_ReadAheadExhausted2_DI			; 10	if bc == 0, branch
 
 	jr	DPCMLoop_NormalPhase.MainLoop_DI			; 12
@@ -126,7 +126,7 @@ DPCMLoop_NormalPhase:
 	; WARNING! Should've wasted more cycles?
 	ld	a, l							; 4
 	exx								; 4
-	PlaybackDPCM_ChkReadahead	e, d				; 8
+	DPCM_ChkReadahead e, d						; 8
 	ld	a, iyh							; 8
 	nop								; 4
 	nop								; 4
@@ -138,10 +138,10 @@ DPCMLoop_NormalPhase:
 	ld	iyh, a							; 8
 	ld	a, e							; 4
 	exx								; 4
-	PlaybackDPCM_ChkReadahead	e, d				; 8
+	DPCM_ChkReadahead e, d						; 8
 	jp	c, .ReadAheadFull_OnNibble0_DI				; 10
 
-.MainLoop_DI_NoCycleStealing:	; NOTE: Shoul've wasted 1 less cycle
+.MainLoop_DI_NoCycleStealing:	; NOTE: Should've wasted 1 less cycle
 	nop								; 4
 	nop								; 4
 	; fallthrough
@@ -157,7 +157,7 @@ DPCMLoop_NormalPhase:
 
 	; Play Nibble 0 from `SampleBuffer`, decode Nibble 1 next
 .Nibble0_DI:
-	PlaybackDPCM_Run_Nibble0_DI .keptNibble0_EXX_DI			; 85/52
+	DPCM_Run_Nibble0_DI .keptNibble0_EXX_DI				; 85/52
 
 	; Handle "read-ahead" buffer (part 2)
 	; WARNING! Cannot touch register A here!
@@ -170,8 +170,8 @@ DPCMLoop_NormalPhase:
 
 	; Play Nibble 1 from `SampleBuffer`, decode Nibble 0 next
 .Nibble1_DI:
-	PlaybackDPCM_Run_Nibble1_DI .keptNibble1_EXX_DI			; 86/52
-	PlaybackDPCM_ChkReadahead	e, d				; 8
+	DPCM_Run_Nibble1_DI .keptNibble1_EXX_DI				; 86/52
+	DPCM_ChkReadahead e, d						; 8
 .sm1:	jp	nc, .MainLoop_DI					; 10
 
 	; Total "DPCMLoop_NormalPhase" cycles: ~271 + 7* (per 2 samples) = 139 (per sample)
@@ -260,7 +260,7 @@ DPCMLoop_DrainLoop:
 	ret							; 10
 
 .Nibble0:
-	PlaybackDPCM_Run_Draining2_Nibble0 e, .Drained_EXX, .keptNibble0_EXX	; 97/71/28
+	DPCM_Run_Draining2_Nibble0 e, .Drained_EXX, .keptNibble0_EXX	; 97/71/28
 
 	; Waste 32 cycles
 	; WARNING! Cannot touch register A here!
@@ -278,7 +278,7 @@ DPCMLoop_DrainLoop:
 	ret							; 10
 
 .Nibble1:
-	PlaybackDPCM_Run_Draining_Nibble1 .keptNibble1_EXX	; 93/52
+	DPCM_Run_Draining_Nibble1 .keptNibble1_EXX		; 93/52
 
 	; Waste 29 cycles
 	; FIXME: Assert Carry=1
@@ -344,11 +344,10 @@ DPCMLoop_LoadNextBank:
 	jp	DPCMLoop_NormalPhase.MainLoop_DI
 
 ; ------------------------------------------------------------------------------
-;
+; Routines to keep playing Nibble 0 / Nible 1 until pitch step works
 ; ------------------------------------------------------------------------------
 
-N: ; FIXME: Global name
-.keepNibble_EXX:
+DPCMLoop_RunNibble0UntilPitched_KeepNibble_EXX:
 	; Waste 87 cycles
 	ld	iyh, a						; 8
 	exx							; 4
@@ -360,15 +359,15 @@ N: ; FIXME: Global name
 	nop							; 4
 	; fallthrough
 
+; ------------------------------------------------------------------------------
 DPCMLoop_RunNibble0UntilPitched:
 	; WARNING! Never enter when drained!
-	PlaybackDPCM_Run_Draining_Nibble0 N.keepNibble_EXX	; 78/52
+	DPCM_Run_Draining_Nibble0 DPCMLoop_RunNibble0UntilPitched_KeepNibble_EXX ; 78/52
 	ret							; 10
 	; Cycles: 88
 
 ; ------------------------------------------------------------------------------
-NN: ; FIXME: Global name
-.keepNibble_EXX:
+DPCMLoop_RunNibble1UntilPitched_KeepNibble_EXX:
 	; Waste 87 cycles
 	ld	a, iyh						; 8
 	exx							; 4
@@ -380,12 +379,12 @@ NN: ; FIXME: Global name
 	nop							; 4
 	; fallthrough
 
+; ------------------------------------------------------------------------------
 DPCMLoop_RunNibble1UntilPitched:
 	; WARNING! Cannot touch register A here!
-	PlaybackDPCM_Run_Draining_Nibble1 NN.keepNibble_EXX	; 93/52
+	DPCM_Run_Draining_Nibble1 DPCMLoop_RunNibble1UntilPitched_KeepNibble_EXX ; 93/52
 	ret							; 10
 	; Cycles: 103
-
 
 ; ------------------------------------------------------------------------------
 ; DPCM: Apply calibration for inaccurate emulators
@@ -503,8 +502,8 @@ DPCMLoop_VBlankPhase_EnterAfterNibble0:
 DPCMLoop_VBlankPhase_LastIteration:
 	exx
 	; NOTE: We must save register `c` because it contains last sample
-	ld	iyl, c						; 8	reloaded by `PlaybackDPCM_LoadPitch` anyways
-	PlaybackDPCM_LoadVolume_EXX
+	ld	iyl, c						; 8	reloaded by `DPCM_LoadPitch` anyways
+	DPCM_LoadVolume_EXX
 	ld	c, iyl						; 8
 	exx
 
@@ -512,7 +511,7 @@ DPCMLoop_VBlankPhase_LastIteration:
 	; Due to implementation details, zero pitch breaks VBlank phase.
 	; WARNING! BUG! Pause/unpause during `WaitVBlankEnd` breaks everything
 .pitch_loop:
-	PlaybackDPCM_LoadPitch					; 21	a, iyh = pitch
+	DPCM_LoadPitch						; 21	a, iyh = pitch
 	or	a						; 4	is pitch 0?
 	jr	nz, .pitch_ok					; 12/7	if yes, branch
 	push	hl

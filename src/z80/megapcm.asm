@@ -27,10 +27,10 @@
 	include	'trace.asm'			; trace support for Z80VM
 	include	'set-bank.defs.asm'		; set bank module defs
 	include	'waste-cycles.defs.asm'		; waste cycles module defs
-	include	'playback-pcm.asm'		; normal mode playback macros for PCM streams
-	include	'playback-dpcm.asm'		; normal mode playback macros for DPCM streams
-	include	'playback-pcm-turbo.asm'	; "Turbo" mode playback macros for PCM streams
-	include	'playback-dpcm-turbo.asm'	; "Turbo" mode playback macros for DPCM streams
+	include	'loop-pcm.defs.asm'		; normal mode playback macros for PCM streams
+	include	'loop-dpcm.defs.asm'		; normal mode playback macros for DPCM streams
+	include	'loop-pcm-turbo.defs.asm'	; "Turbo" mode playback macros for PCM streams
+	include	'loop-dpcm-turbo.defs.asm'	; "Turbo" mode playback macros for DPCM streams
 
 ; ------------------------------------------------------------------------------
 
