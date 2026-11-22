@@ -290,7 +290,6 @@ static inline void Viz_RenderVideoFrame(VizState* viz) {
 	SDL_RenderDebugText(renderer, 264.0f, 8.0f, z80vm->VPDRegion == NTSC ? "[NTSC]" : " [PAL]");
 	SDL_RenderDebugTextFormat(renderer, 160.0f, 24.0f, "CurrentLoop: %02X", Z80_ReadByte(Z_MPCM_LoopId, z80vm));
 	SDL_RenderDebugTextFormat(renderer, 160.0f, 32.0f, "CurrentBank: %02X", Z80_ReadByte(Z_MPCM_CurrentBank, z80vm));
-	SDL_RenderDebugTextFormat(renderer, 160.0f, 40.0f, "LastError: %02X", Z80_ReadByte(Z_MPCM_LastErrorCode, z80vm));
 
 	{
 		SDL_RenderDebugText(renderer, 8.0f, 80.0f, "BUFFER HEALTH:");

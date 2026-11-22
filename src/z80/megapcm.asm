@@ -50,11 +50,9 @@
 	export	SFXPanInput
 	export	LoopId
 	export	ActiveSamplePitch
-	export	VBlankActive
 	export	CalibrationApplied
 	export	CalibrationScore_ROM
 	export	CalibrationScore_RAM
-	export	LastErrorCode
 
 	; Exported program locations
 	export	SampleTable
@@ -76,7 +74,6 @@
 	export	TYPE_DPCM_TURBO
 	export	TYPE_DPCM_HQ
 	export	TYPE_DPCM_HQ_TURBO
-	export	ERROR__UNKNOWN_COMMAND
 
 ; ------------------------------------------------------------------------------
 ; Fast-call routines (for use with RST)
@@ -195,7 +192,6 @@ VolumeTables:
 
 	include	'loop-pcm-turbo.asm'
 	include	'loop-dpcm.asm'
-
 
 ; ------------------------------------------------------------------------------
 ; Dumping the data ...

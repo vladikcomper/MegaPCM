@@ -50,29 +50,15 @@ PauseLoop_VBlank:
 	ld	a, (CommandInput)			; 13	a = command
 	or	a					; 4	is command > 00h?
 	jr	z, .Unpause				; 7/12	if not, branch
-	jp	p, .ChkCommandOrSample_Command		;	if command = 01..7Fh, branch
-	call	ProcessCommandInput2.Sample
-	ld	a, COMMAND_PAUSE			;	restore paused state/command if sample wasn't accepted
-	ld	(CommandInput), a			;	(because `ProcessCommandInput` resets `(CommandInput)`)
+	call	m, ProcessCommandInput2.Sample		;	this may just return (with a=0 and command reset) if sample is lower priority ...
+	dec	a					; 	is command 01h (`COMMAND_STOP`)?
+	jp	z, StopSamplePlayback_NR		; 	if yes, stop playback
+	ld	a, COMMAND_PAUSE			;	otherwise command is 02h (`COMMAND_PAUSE`) or 03h..7Fh (unsupported) or ignored low-priority sample ...
+	ld	(CommandInput), a			;	... so we just fallback to `COMMAND_PAUSE`
 
 .Done:
 	ei						; 4	enable interrupts
 	ret						; 10	wait until next VBlank
-
-; ------------------------------------------------------------------------------
-.ChkCommandOrSample_Command:
-	dec	a					; is command 01h (`COMMAND_STOP`)?
-	jp	z, StopSamplePlayback_NR		; if yes, branch
-	dec	a					; is command 02h (`COMMAND_PAUSE`)?
-	jr	z, .Done				; if yes, branch
-
-.UnkownCommand:
-	TraceException	"Uknown command"
-	ld	a, ERROR__UNKNOWN_COMMAND
-	ld	(LastErrorCode), a
-	xor	a
-	ld	(CommandInput), a			; reset command
-	jr	.Done
 
 ; ------------------------------------------------------------------------------
 .Unpause:

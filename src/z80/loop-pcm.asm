@@ -68,23 +68,21 @@ PCMLoop_NormalPhase:
 
 	; Handle playback
 .Playback_DI:
-	PCM_Run_DI						; 60-61	playback a buffered sample
+	PCM_Run_DI						; 60/61	playback a buffered sample
 	ei							; 4	we only allow interrupts before buffering samples
 	PCM_ChkReadaheadOk e, d					; 8
 .sm1:	jp	nc, PCMLoop_NormalPhase				; 10	NOTE: Self-modifying code, jump location can be altered by calibration
-	; Total "PCMLoop_NormalPhase" cycles: 135-136 + 6.6*
+	; Total "PCMLoop_NormalPhase" cycles: 135..136 + 6.6*
 	; *) additional cycles lost due to M68K bus access on average
 
 ; ------------------------------------------------------------------------------
 .ReadAheadFull:
-	; Waste 53+7* cycles (we cannot handle "read-ahead" now)
-	push	af						; 11
-	ld	a, 00h						; 7
-	nop							; 4
-	nop							; 4
-	nop							; 4
-	nop							; 4
-	pop	af						; 10
+	; Waste 53 + 7* cycles (we cannot handle "read-ahead" now)
+	push	hl						; 11
+	inc	hl						; 6
+	dec	hl						; 6
+	add	hl, hl						; 11
+	pop	hl						; 10
 	di							; 4
 	jr	.Playback_DI					; 12
 
@@ -113,20 +111,17 @@ PCMLoop_NormalPhase:
 
 PCMLoop_DrainPhase:
 	; Handle playback in draining mode
-	di								; 4
-	PCM_Run_Draining e, .Drained_EXX_DI				; 71-72
-	ei								; 4
+	di							; 4
+	PCM_Run_Draining e, .Drained_EXX_DI			; 71-72
 
 	; Waste 56+7* cycles (instead of handling readahead)
-	push	bc							; 11
-	inc	bc							; 6
-	inc	bc							; 6
-	inc	bc							; 6
-	inc	bc							; 6
-	inc	bc							; 6
-	pop	bc							; 10
-	jr	PCMLoop_DrainPhase					; 12
-	; Total "PCMLoop_DrainPhase" cycles: 135-136 + 7*
+	waste21Cycles						; 21
+	ret	z						; 5	NOTE: Z=0
+	ei							; 4
+	waste21Cycles						; 21
+	nop							; 4
+	jr	PCMLoop_DrainPhase				; 12
+	; Total "PCMLoop_DrainPhase" cycles: 135..136 + 7*
 	; *) additional cycles lost due to M68K bus access on average
 
 ; ------------------------------------------------------------------------------
@@ -170,12 +165,9 @@ PCMLoop_NormalPhase_LoadNextBank:
 PCMLoop_VBlank_Loop_DrainDoneSync_EXX:
 	; Waste 48 cycles
 	exx						; 4
-	nop						; 4
-	inc	bc					; 6
-	dec	bc					; 6
-	inc	bc					; 6
-	dec	bc					; 6
-	nop						; 4
+	push	hl					; 11
+	add	hl, hl					; 11
+	pop	hl					; 10
 	jr	PCMLoop_VBlankPhase_Sync		; 12
 
 ; ------------------------------------------------------------------------------
@@ -193,15 +185,12 @@ PCMLoop_VBlankPhase:
 	PCM_Run_Draining e, PCMLoop_VBlank_Loop_DrainDoneSync_EXX	; 71-72/24	playback one sample
 
 PCMLoop_VBlankPhase_Sync:
-	; Slightly late, but report we're in VBlank
-	ld	a, 0FFh					; 7
-	ld	(VBlankActive), a			; 13
-
-	; Waste 44 + 7* cycles
-	push	hl					; 11
+	; Waste 64 + 7* cycles
+	waste21Cycles					; 21
 	inc	hl					; 6
-	add	hl, hl					; 11
-	pop	hl					; 10
+	dec	hl					; 6
+	waste21Cycles					; 21
+	nop						; 4
 	djnz	PCMLoop_VBlankPhase			; 13/8
 	; Total "PCMLoop_VBlankPhase" cycles: 135-136 + 7*
 	; *) emulated lost cycles on M68K bus access
@@ -216,23 +205,15 @@ PCMLoop_VBlankPhase_LastIteration:
 	exx						; 4
 	PCM_LoadVolume_EXX				; 45
 	exx						; 4
-	nop						; 4
-	or	00h					; 7
-	or	00h					; 7
+	inc	bc					; 6
+	inc	bc					; 6
+	inc	bc					; 6
 
 	; Handle sample playback and reload pitch
 	PCM_Run_Draining_NoSync	e			; 71-72/28
 	PCM_LoadPitch					; 21	reload pitch
 
 	rst	ProcessCommandInput			; 11+22	returns a=0 once driver input is processed
-
-	; Slightly early, but report we're out of VBlank
-	; TODO: assert a=0
-	ld	(VBlankActive), a			; 13
-	nop						; 4
-
-	; Handle sample playback one last time
-	PCM_Run_Draining_NoSync	e			; 71-72/28
 
 	pop	bc					; 10
 	pop	af					; 10

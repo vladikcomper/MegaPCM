@@ -15,7 +15,7 @@
 ;  - 01h (`COMMAND_STOP`) breaks the current loop;
 ;  - 02h (`COMMAND_PAUSE`) enters pause loop until pause is reset or new
 ;	sample is received (breaks the current loop in this case);
-;  - 03..7Fh sets `ERROR__UNKNOWN_COMMAND`, but returns gracefully.
+;  - 03..7Fh are unsupported and ignored.
 ;
 ; If `(CommandInput)` is a sample id (80..FFh):
 ;  - If new sample priority is the same or higher than the actively playing
@@ -30,7 +30,6 @@
 ; OUTPUT:
 ;	a = 0 (unless stop or playback requested, then we don't even return)
 ; ------------------------------------------------------------------------------
-
 
 ProcessCommandInput2:
 	jp	p, .Command			; it's command (01..7Fh), branch
@@ -48,7 +47,7 @@ ProcessCommandInput2:
 	ld	a, (ActiveSample+sActiveSample.flags) ; 13	a = active sample flags
 	and	MASK_PRIORITY			; 7	mask only priority bits
 	cp	(hl)				; 7	does the new sample has higher priority?
-	jp	c, RequestSamplePlayback2_NR	; 7/12	if yes, branch
+	jr	c, RequestSamplePlayback2_NR	; 7/12	if yes, branch
 	pop	af				; 10
 	pop	hl
 
@@ -62,16 +61,9 @@ ProcessCommandInput2:
 	dec	a					; is command 01h (`COMMAND_STOP`)?
 	jp	z, StopSamplePlayback_NR		; if yes, branch
 	dec	a					; is command 02h (`COMMAND_PAUSE`)?
-	jp	nz, .UnkownCommand			; if not, branch
+	jr	nz, .ResetCommandInput			; if not, branch
 
 .PausePlayback:
-	; TODO: Reset VBlankActive flag
 	call	PauseLoop				; enter pause loop until cancelled
 	xor	a
 	ret
-
-.UnkownCommand:
-	TraceException	"Uknown command"
-	ld	a, ERROR__UNKNOWN_COMMAND
-	ld	(LastErrorCode), a
-	jp	.ResetCommandInput

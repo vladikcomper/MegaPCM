@@ -233,14 +233,11 @@ DPCMTurboLoop_NormalPhase_LoadNextBank:
 DPCMTurboLoop_VBlank_Loop_Drained_EXX:
 	; Waste 127 cycles
 	exx						; 4
-	ld	a, 0FFh					; 7
-	ld	(VBlankActive), a			; 13
-	push	bc					; 11
-	ld	b, 4					; 7
-	djnz	$					; 49 (13*3 + 10)
-	nop						; 4
-	nop						; 4
-	pop	bc					; 10
+	waste21Cycles					; 21
+	waste21Cycles					; 21
+	waste21Cycles					; 21
+	waste21Cycles					; 21
+	waste21Cycles					; 21
 	inc	hl					; 6	 WARNING! Matches `dec hl` below
 	jp	DPCMTurboLoop_VBlankPhase.DrainSynced	; 12
 
@@ -258,13 +255,11 @@ DPCMTurboLoop_VBlankPhase:
 	; Play nibble 0 in Draining mode
 	DPCMTurbo_Run_Draining_Nibble0 e, DPCMTurboLoop_VBlank_Loop_Drained_EXX	; 60/24
 
-	; Slightly late, but report we're in VBlank
-	ld	a, 0FFh					; 7
-	ld	(VBlankActive), a			; 13
-
-	; Waste 29 cycles
-	nop						; 4
-	cp	(ix+0)					; 19
+	; Waste 49 cycles
+	push	hl					; 11
+	add	hl, hl					; 11
+	add	hl, hl					; 11
+	pop	hl					; 10
 	inc	hl					; 6	 WARNING! Matches `dec hl` below
 
 	; Play nibble 1 in Draining mode
@@ -281,7 +276,6 @@ DPCMTurboLoop_VBlankPhase:
 
 .LastIteration:
 	rst	ProcessCommandInput			; 11+22	returns a=0 once driver input is processed
-	ld	(VBlankActive), a			; 13	report we're out of VBlank
 
 	pop	bc					; 10
 	pop	af					; 10

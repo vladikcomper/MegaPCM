@@ -430,12 +430,11 @@ void runTest(
 	Z80_WriteByte(Z_MPCM_CommandInput, 0x80, context);
 
 	/* Emulate Mega PCM now */
-	uint8_t errorCode = 0;
 	size_t prevFrameOvershootCycles = 0;
 	bool playbackFinished = false;
 	for (;
 		/* `playbackState` is updated by Z80 write-byte callbacks when YM DAC is written to */
-		frame < MAX_FRAMES && !playbackFinished && !errorCode;
+		frame < MAX_FRAMES && !playbackFinished;
 		++frame
 	) {
 		prevFrameOvershootCycles = Z80VM_EmulateTVFrame(context, prevFrameOvershootCycles);
@@ -446,16 +445,14 @@ void runTest(
 		}
 
 		playbackFinished = Z80_ReadByte(Z_MPCM_LoopId, context) == Z_MPCM_LOOP_IDLE;
-		errorCode = Z80_ReadByte(Z_MPCM_LastErrorCode, context);
 	}
 
 	fprintf(stderr, "Playback terminated: frames=%zu, remainingSamples=%d\n", frame, playbackState.length);
 
-	if (errorCode) {
-		MPCM_ThrowLastErrorCode(context);
-	}
 	assert(playbackFinished);
-	assert(playbackState.length == 0);
+	if (!(playbackState.flags & (1<<Z_MPCM_FLAGS_LOOP))) {
+		assert(playbackState.length == 0);
+	}
 
 	/* 
 	 * Test passes if no exceptions are thrown;

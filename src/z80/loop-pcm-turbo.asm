@@ -80,8 +80,8 @@ PCMTurboLoop_NormalPhase:
 	; Waste 53 + 7* cycles (we cannot handle "read-ahead" now)
 	push	hl						; 11
 	inc	hl						; 6
-	inc	hl						; 6
-	add	hl, bc						; 11
+	dec	hl						; 6
+	add	hl, hl						; 11
 	pop	hl						; 10
 	di							; 4
 	jr	.Playback_DI					; 12
@@ -113,16 +113,15 @@ PCMTurboLoop_DrainPhase:
 	; Handle playback in draining mode
 	di							; 4
 	PCMTurbo_Run_Draining e, .Drained_EXX_DI		; 41/24
-	ei							; 4
 
-	; Waste 56+7* cycles (instead of handling readahead)
-	push	hl						; 11
-	push	bc						; 11
-	add	hl, bc						; 11
-	pop	bc						; 10
-	pop	hl						; 10
+	; Waste 56 + 7* cycles (instead of handling readahead)
+	waste21Cycles						; 21
+	ret	z						; 5	NOTE: Z=0
+	ei							; 4
+	waste21Cycles						; 21
+	nop							; 4
 	jp	PCMTurboLoop_DrainPhase				; 10
-	; Total "PCMTurboLoop_DrainPhase" cycles: 105+*
+	; Total "PCMTurboLoop_DrainPhase" cycles: 105 + 7*
 	; *) additional cycles lost due to M68K bus access	
 
 ; ------------------------------------------------------------------------------
@@ -185,15 +184,12 @@ PCMTurboLoop_VBlankPhase:
 	PCMTurbo_Run_Draining e, PCMTurboLoop_VBlank_Loop_DrainDoneSync_EXX	; 41/24
 
 .FetchWindow:
-	; Slightly late, but report we're in VBlank
-	ld	a, 0FFh					; 7
-	ld	(VBlankActive), a			; 13
-
-	; Waste 44 + 7* cycles (simulate fetching samples)
-	ld	a, 00h					; 7*	emulate M68K bus access delay
-	push	bc					; 11
-	ld	bc, 00h					; 10
-	pop	bc					; 10
+	; Waste 64 + 7* cycles (simulate fetching samples)
+	waste21Cycles					; 21
+	inc	hl					; 6
+	dec	hl					; 6
+	waste21Cycles					; 21
+	nop						; 4
 	djnz	PCMTurboLoop_VBlankPhase		; 8/13
 	; Total "PCMTurboLoop_VBlankPhase" cycles: 105 + 7*
 	; *) emulated lost cycles on M68K bus access
@@ -204,9 +200,6 @@ PCMTurboLoop_VBlankPhase:
 	PCMTurbo_Run_Draining_NoSync e			; 41/24
 
 	rst	ProcessCommandInput			; 11+22	returns a=0 once driver input is processed
-
-	; TODO: assert a=0
-	ld	(VBlankActive), a			; 13	report we're out of VBlank
 
 	pop	bc					; 10
 	pop	af					; 10

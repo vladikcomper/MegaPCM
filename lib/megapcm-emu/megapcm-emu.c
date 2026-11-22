@@ -257,21 +257,15 @@ void MPCM_WaitForInitialization(Z80VM_Context * context) {
 	}
 
 	uint8_t isReady = 0;
-	uint8_t lastErrorCode = 0;
 
 	size_t frame = 0;
 	size_t prevFrameOvershootCycles = 0;
-	for (; frame < MAX_FRAMES_FOR_INIT && !isReady && !lastErrorCode; ++frame) {
+	for (; frame < MAX_FRAMES_FOR_INIT && !isReady; ++frame) {
 		prevFrameOvershootCycles = Z80VM_EmulateTVFrame(context, prevFrameOvershootCycles);
 
 		isReady = Z80_ReadByte(Z_MPCM_DriverReady, context);
-		lastErrorCode = Z80_ReadByte(Z_MPCM_LastErrorCode, context);
 	}
-
 	assert(isReady == 'R');
-	if (lastErrorCode) {
-		MPCM_ThrowLastErrorCode(context);
-	}
 
 	fprintf(stderr, "Mega PCM initialized after %ld frames\n", frame);
 	fprintf(stderr, "Calibration report: Calibrated=%d, ROMScore=%d, RAMScore=%d\n",
@@ -280,22 +274,4 @@ void MPCM_WaitForInitialization(Z80VM_Context * context) {
 		Z80_ReadWord(Z_MPCM_CalibrationScore_RAM, context)
 	);
 
-}
-
-
-void MPCM_ThrowLastErrorCode(Z80VM_Context * context) {
-	const uint8_t lastErrorCode = Z80_ReadByte(Z_MPCM_LastErrorCode, context);
-
-	fputs("Mega PCM exception: ", stderr);
-
-	switch (lastErrorCode) {
-	case Z_MPCM_ERROR__UNKNOWN_COMMAND:
-		fputs("Unkown command\n", stderr);
-		break;
-
-	default:
-		fprintf(stderr, "Unknown error code: %02X\n", lastErrorCode);
-	}
-
-	abort();
 }

@@ -111,19 +111,15 @@ LOOP_DPCM_TURBO:	equ	28h		; - `DPCMTurboLoop` (see `loop-dpcm-turbo.asm`)
 LOOP_DPCM_HQ:		equ	30h		; - `DPCMHQLoop` (see `loop-dpcm.asm`)
 LOOP_DPCM_HQ_TURBO:	equ	38h		; - `DPCMHQTurboLoop` (see `loop-dpcm-turbo.asm`)
 LOOP_CALIBRATION:	equ	80h		; - `CalibrationLoop` (see `loop-calibration.asm`)
-LoopIdCopy:		ds	1		; id of previously active loop (saved by `PauseLoop` for instance)
 
+LoopIdCopy:		ds	1		; id of previously active loop (saved by `PauseLoop` for instance)
 StackCopy:		dw	1		; stores a copy of stack pointer
 VBlankRoutineCopy:	dw	1		; stores previous VBlank routine for nested loops
 
-; FIXME: Remove this
-VBlankActive:		ds	1		; set if inside VBlank
 CalibrationApplied:	ds	1		; set if calibration is applied for crappy emulators
+; FIXME: This can be overriden by `VBlankRoutineCopy` and `StackCopy`
 CalibrationScore_ROM:	dw	1		; ROM read count per frame reported by calibration loop
 CalibrationScore_RAM:	dw	1		; RAM read count per frame reported by calibration loop
-
-LastErrorCode:		ds	1	; last error code
-ERROR__UNKNOWN_COMMAND:	equ	80h
 
 			align	2
 WorkRAM_End:		equ	$
