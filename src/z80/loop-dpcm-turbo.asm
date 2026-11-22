@@ -131,8 +131,8 @@ DPCMTurboLoop_NormalPhase:
 	; it's not safe to proceed and play next samples from the buffer
 	; FIXME: Don't let VBlank fully drain the buffer?
 	; But if we do so, we may get a delay before playing next sample!
-	DPCMTurbo_ChkReadaheadOk e, d, DPCMTurboLoop_NormalPhase	; 18
-
+	DPCMTurbo_ChkReadaheadOk e, d				; 8
+.sm1:	jp	nc, DPCMTurboLoop_NormalPhase 			; 10	NOTE: Self-modifying code, jump location can be altered by calibration
 	; Total "DPCMTurboLoop_NormalPhase" cycles: ~175 + 7* (per 2 samples)
 	; *) additional cycles lost due to M68K bus access on average
 
@@ -252,20 +252,6 @@ DPCMTurboLoop_NormalPhase_LoadNextBank:
 	; Jump back to playback loop where we left off...
 	; TODO: Make sure lack of "readahead buffer full" check won't cause issues
 	jp	DPCMTurboLoop_NormalPhase
-
-; ------------------------------------------------------------------------------
-; DPCM Turbo: Apply calibration for inaccurate emulators
-; ------------------------------------------------------------------------------
-; NOTE: This is when finishing `CalibrationLoop`, only if
-; calibration is required. Calibration cannot be reverted.
-; ------------------------------------------------------------------------------
-
-DPCMTurboLoop_ApplyCalibration:
-	ld	hl, DPCMTurboLoop_NormalPhase.chkReadahead_sm1+1
-	ld	(hl), DPCMTurboLoop_NormalPhase_NoCycleStealing&0FFh
-	inc	hl
-	ld	(hl), DPCMTurboLoop_NormalPhase_NoCycleStealing>>8
-	ret
 
 ; ------------------------------------------------------------------------------
 ; DPCM Turbo: VBlank loop (playback only)

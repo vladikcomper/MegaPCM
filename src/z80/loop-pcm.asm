@@ -70,7 +70,8 @@ PCMLoop_NormalPhase:
 .Playback_DI:
 	PCM_Run_DI						; 60-61	playback a buffered sample
 	ei							; 4	we only allow interrupts before buffering samples
-	PCM_ChkReadaheadOk e, d, PCMLoop_NormalPhase		; 18
+	PCM_ChkReadaheadOk e, d					; 8
+.sm1:	jp	nc, PCMLoop_NormalPhase				; 10	NOTE: Self-modifying code, jump location can be altered by calibration
 	; Total "PCMLoop_NormalPhase" cycles: 135-136 + 6.6*
 	; *) additional cycles lost due to M68K bus access on average
 
@@ -161,20 +162,6 @@ PCMLoop_NormalPhase_LoadNextBank:
 	; Jump back to playback loop where we left off...
 	di
 	jp	PCMLoop_NormalPhase.Playback_DI
-
-; ------------------------------------------------------------------------------
-; PCM: Apply calibration for inaccurate emulators
-; ------------------------------------------------------------------------------
-; NOTE: This is called when finishing `CalibrationLoop`, only
-; if calibration is required. Calibration cannot be reverted.
-; ------------------------------------------------------------------------------
-
-PCMLoop_ApplyCalibration:
-	ld	hl, PCMLoop_NormalPhase.chkReadahead_sm1+1
-	ld	(hl), PCMLoop_NormalPhase_NoCycleStealing&0FFh
-	inc	hl
-	ld	(hl), PCMLoop_NormalPhase_NoCycleStealing>>8
-	ret
 
 ; ------------------------------------------------------------------------------
 ; PCM: VBlank phase (playback only)

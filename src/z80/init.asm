@@ -9,14 +9,6 @@
 ; ------------------------------------------------------------------------------
 
 InitDriver:
-	; Clear work RAM (uses Blast processing(tm))
-	ld	sp, WorkRAM_End
-	ld	hl, 0000h
-	ld	b, (WorkRAM_End-WorkRAM)/2
-.clearWorkRAM:
-	push	hl
-	djnz	.clearWorkRAM
-
 	; Initialize stack
 	ld	sp, Stack
 

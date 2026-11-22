@@ -9,6 +9,20 @@
 ; ------------------------------------------------------------------------------
 
 ; ------------------------------------------------------------------------------
+; Apply calibration for inaccurate emulators
+; ------------------------------------------------------------------------------
+; NOTE: This is called when finishing `CalibrationLoop`, only if calibration
+; is required. Calibration cannot be reverted.
+; ------------------------------------------------------------------------------
+
+	macro	PCMLoop_ApplyCalibration
+	ld	hl, PCMLoop_NormalPhase.sm1+1
+	ld	(hl), PCMLoop_NormalPhase_NoCycleStealing&0FFh
+	inc	hl
+	ld	(hl), PCMLoop_NormalPhase_NoCycleStealing>>8
+	endm
+
+; ------------------------------------------------------------------------------
 ; Initializes playback registers
 ; ------------------------------------------------------------------------------
 ; ARGUMENTS:
@@ -109,7 +123,6 @@
 ; ARGUMENTS:
 ;	regReadAheadPtrLow - Low byte of readahead position (c, e, l)
 ;	regValue05h - register that contains value of 05h
-;	locReadaheadOk - location to jump if readahead isn't full
 ;
 ; INPUT:
 ;	af	= buffer position
@@ -118,12 +131,10 @@
 ;	af, Shadow registers
 ; ------------------------------------------------------------------------------
 
-	macro	PCM_ChkReadaheadOk	regReadAheadPtrLow, regValue05h, locReadaheadOk
+	macro	PCM_ChkReadaheadOk	regReadAheadPtrLow, regValue05h
 	sub	regReadAheadPtrLow		; 4	a = buffer position - regReadAheadPtrLow
 	sub	regValue05h			; 4	a = buffer position - regReadAheadPtrLow - 5
-@.chkReadahead_sm1:		; points to self-modifying code (allows to overwrite `locReadaheadOk` for cycle calibration)
-	jp	nc, locReadaheadOk 		; 10	if (buffer position - regReadAheadPtrLow <= 5), then read ahead is ok
-	; Cycles: 18
+	; Cycles: 8
 	endm
 
 ; ------------------------------------------------------------------------------

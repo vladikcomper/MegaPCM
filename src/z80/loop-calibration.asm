@@ -121,10 +121,10 @@ CalibrationLoop_VBlank:
 
 .calibrate:
 	; We detected an inaccurate emulator at this point, callibrate
-	call	PCMLoop_ApplyCalibration
-	call	PCMTurboLoop_ApplyCalibration
-	call	DPCMLoop_ApplyCalibration
-	call	DPCMTurboLoop_ApplyCalibration
+	PCMLoop_ApplyCalibration
+	PCMTurboLoop_ApplyCalibration
+	DPCMLoop_ApplyCalibration
+	DPCMTurboLoop_ApplyCalibration
 
 	ld	a, 1
 	ld	(CalibrationApplied), a

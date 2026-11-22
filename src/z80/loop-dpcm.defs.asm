@@ -9,6 +9,20 @@
 ; ------------------------------------------------------------------------------
 
 ; ------------------------------------------------------------------------------
+; Apply calibration for inaccurate emulators
+; ------------------------------------------------------------------------------
+; NOTE: This is called when finishing `CalibrationLoop`, only if calibration
+; is required. Calibration cannot be reverted.
+; ------------------------------------------------------------------------------
+
+	macro	DPCMLoop_ApplyCalibration
+	ld	hl, DPCMLoop_NormalPhase.sm1+1
+	ld	(hl), DPCMLoop_NormalPhase.MainLoop_DI_NoCycleStealing&0FFh
+	inc	hl
+	ld	(hl), DPCMLoop_NormalPhase.MainLoop_DI_NoCycleStealing>>8
+	endm
+
+; ------------------------------------------------------------------------------
 ; Initializes playback registers
 ; ------------------------------------------------------------------------------
 ; ARGUMENTS:

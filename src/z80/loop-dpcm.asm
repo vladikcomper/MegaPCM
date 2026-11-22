@@ -172,7 +172,7 @@ DPCMLoop_NormalPhase:
 .Nibble1_DI:
 	DPCM_Run_Nibble1_DI .keptNibble1_EXX_DI				; 86/52
 	DPCM_ChkReadahead e, d						; 8
-.sm1:	jp	nc, .MainLoop_DI					; 10
+.sm1:	jp	nc, .MainLoop_DI					; 10	NOTE: Self-modifying code, jump location can be altered by calibration
 
 	; Total "DPCMLoop_NormalPhase" cycles: ~271 + 7* (per 2 samples) = 139 (per sample)
 	; *) additional cycles lost due to M68K bus access on average
@@ -385,20 +385,6 @@ DPCMLoop_RunNibble1UntilPitched:
 	DPCM_Run_Draining_Nibble1 DPCMLoop_RunNibble1UntilPitched_KeepNibble_EXX ; 93/52
 	ret							; 10
 	; Cycles: 103
-
-; ------------------------------------------------------------------------------
-; DPCM: Apply calibration for inaccurate emulators
-; ------------------------------------------------------------------------------
-; NOTE: This is when finishing `CalibrationLoop`, only if
-; calibration is required. Calibration cannot be reverted.
-; ------------------------------------------------------------------------------
-
-DPCMLoop_ApplyCalibration:
-	ld	hl, DPCMLoop_NormalPhase.sm1+1
-	ld	(hl), DPCMLoop_NormalPhase.MainLoop_DI_NoCycleStealing&0FFh
-	inc	hl
-	ld	(hl), DPCMLoop_NormalPhase.MainLoop_DI_NoCycleStealing>>8
-	ret
 
 ; ------------------------------------------------------------------------------
 ; DPCM: VBlank loop (playback only)

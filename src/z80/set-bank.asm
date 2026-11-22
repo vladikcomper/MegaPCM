@@ -36,7 +36,7 @@ SetBank__#CanRunEI:
 ;	af
 ; ------------------------------------------------------------------------------
 
-	align	8			; align so it's RST-callable
+	alignAndCount	8		; align so it's RST-callable
 SetBank2__#RunsEI:
 	ld	(CurrentBank), a		; 13	update current bank (only after it's committed)
 	push	hl				; 11

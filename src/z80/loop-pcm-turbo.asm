@@ -70,7 +70,8 @@ PCMTurboLoop_NormalPhase:
 .Playback_DI:
 	PCMTurbo_Run_DI						; 30	playback a buffered sample
 	ei							; 4	we only allow interrupts before buffering samples
-	PCMTurbo_ChkReadaheadOk	e, d, PCMTurboLoop_NormalPhase	; 18
+	PCMTurbo_ChkReadaheadOk	e, d				; 8
+.sm1:	jp	nc, PCMTurboLoop_NormalPhase			; 10	NOTE: Self-modifying code, jump location can be altered by calibration
 	; Total "PCMTurboLoop_NormalPhase" cycles: 105 + 7*
 	; *) additional cycles lost due to M68K bus access
 
@@ -157,20 +158,6 @@ PCMTurboLoop_NormalPhase_LoadNextBank:
 	; Jump back to playback loop where we left off...
 	di
 	jp	PCMTurboLoop_NormalPhase.Playback_DI
-
-; ------------------------------------------------------------------------------
-; PCM-Turbo: Apply calibration for inaccurate emulators
-; ------------------------------------------------------------------------------
-; NOTE: This is when finishing `CalibrationLoop`, only if
-; calibration is required. Calibration cannot be reverted.
-; ------------------------------------------------------------------------------
-
-PCMTurboLoop_ApplyCalibration:
-	ld	hl, PCMTurboLoop_NormalPhase.chkReadahead_sm1+1
-	ld	(hl), PCMTurboLoop_NormalPhase_NoCycleStealing&0FFh
-	inc	hl
-	ld	(hl), PCMTurboLoop_NormalPhase_NoCycleStealing>>8
-	ret
 
 ; ------------------------------------------------------------------------------
 ; PCM-Turbo: VBlank loop (playback only)

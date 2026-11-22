@@ -24,6 +24,7 @@
 ; ------------------------------------------------------------------------------
 
 	include	'vars.asm'
+	include	'count-space.asm'		; helpers for counting free bytes
 	include	'trace.asm'			; trace support for Z80VM
 	include	'set-bank.defs.asm'		; set bank module defs
 	include	'waste-cycles.defs.asm'		; waste cycles module defs
@@ -85,22 +86,21 @@
 	org	00h
 
 	; NOTE: This is later overwritten for `waste21Cycles` macro by `CycleWaster_Init`
-Driver_Start:
 	di				; disable interrupts
 	im	1			; interrupt mode 1
 	jp	InitDriver
 
 	; RST 08h - `SetBank` routine
 	; RST 10h - `SetBank2` routine
-	org	08h
+	orgAndCount	08h
 	include	'set-bank.asm'		; bank-switching routines
 
 	; RST 30h - `ProcessCommandInput` routine
-	org	30h
+	orgAndCount	30h
 	include	'process-command-input.asm'
 
 	; RST 38h - Standard VBlank handler
-	org	38h
+	orgAndCount	38h
 	include	'vblank.asm'
 
 ; ------------------------------------------------------------------------------
@@ -124,7 +124,7 @@ Driver_Start:
 ; Mega PCM buffers and tables (aligned on 256-byte boundaries)
 ; ------------------------------------------------------------------------------
 
-	align	100h
+	alignAndCount	100h
 
 ; --------------------------------
 ; 256-byte playback ring buffer
@@ -196,15 +196,18 @@ VolumeTables:
 	include	'loop-pcm-turbo.asm'
 	include	'loop-dpcm.asm'
 
-	; FIXME: Extend address space to 1FFFh, fill the RAM
-Driver_End:
 
 ; ------------------------------------------------------------------------------
 ; Dumping the data ...
 ; ------------------------------------------------------------------------------
 
+	; Report remaining free bytes in the driver
+	assert $ <= Stack_Boundary
+	dsAndCount Stack_Boundary-$	; count free bytes until stack boundary
+	ReportFreeBytes
+
 	; Dumps final assembled code to the OUTPATH
-	savebin	OUTPATH, Driver_Start, Driver_End
+	savebin	OUTPATH, 0, 2000h
 
 	; Dumps trace data to TRACEPATH
 	TraceDataSave TRACEPATH

@@ -79,6 +79,7 @@ COMMAND_PAUSE:	equ	02h			; - 02h - PAUSE playback
 ; Main RAM variables
 ; ------------------------
 
+Stack_Boundary:		equ	1F60h
 Stack:			equ	1FC0h		; start of the stack
 WorkRAM:		equ	1FC0h		; driver's working memory
 
