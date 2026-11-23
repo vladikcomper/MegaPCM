@@ -286,7 +286,7 @@ uint8_t emulateSamplePlayback(Z80VM_Context * context) {
 			playbackState->loops++;
 		}
 		else {
-			fprintf(stderr, "Attempt to read past the end of sample\n");
+			fprintf(stderr, "Attempt to play past the end of sample\n");
 			Z80VM_DumpCPURegisters(context);
 			abort();
 		}
@@ -337,7 +337,7 @@ void runTest_WriteByteCallback(uint16_t address, uint8_t value, Z80VM_Context * 
 		fprintf(stderr, "YM Port 1 Write: %02X %02X\n", context->ymPort1Reg, value);
 	}
 	else if (address == 0x6000) {
-		fprintf(stderr, "Rotating bank register: prev=%03X, push=%d\n", context->ROMBankId, value&1);
+		fprintf(stderr, "Rotating bank register: prev=%03X, push=%d (@%04X)\n", context->ROMBankId, value&1, context->z80State.pc);
 	}
 	else if (address == Z_MPCM_CurrentBank) {
 		fprintf(stderr, "Updating CurrentBank: %02X\n", value);
@@ -465,6 +465,7 @@ void runTest(
 int main(int argc, char * argv[]) {
 
 	Z80VM_Context * context = Z80VM_Init();
+	context->ROMCycleStealing = true;
 	Z80VM_LoadTraceData(context, "../build/z80/megapcm.tracedata.txt");
 
 	MPCM_LoadDriver(context, "../build/z80/megapcm.bin");
@@ -551,7 +552,7 @@ int main(int argc, char * argv[]) {
 	runTest(context, Z_MPCM_TYPE_PCM | (1<<Z_MPCM_FLAGS_LOOP), sample_pcm_8, sample_pcm_8, sizeof(sample_pcm_8), 0x7FF8, 0xC0);
 	runTest(context, Z_MPCM_TYPE_PCM_TURBO | (1<<Z_MPCM_FLAGS_LOOP), sample_pcm_8, sample_pcm_8, sizeof(sample_pcm_8), 0x7FFA, 0xFF);	// PCM - 8 samples cross bank
 	runTest(context, Z_MPCM_TYPE_PCM | (1<<Z_MPCM_FLAGS_LOOP), sample_pcm_8, sample_pcm_8, sizeof(sample_pcm_8), 0x7FFA, 0xC0);
-	runTest(context, Z_MPCM_TYPE_PCM_TURBO | (1<<Z_MPCM_FLAGS_LOOP), sample_pcm_254, sample_pcm_254, sizeof(sample_pcm_254), 0, 0xFF);		// PCM - 254 samples
+	runTest(context, Z_MPCM_TYPE_PCM_TURBO | (1<<Z_MPCM_FLAGS_LOOP), sample_pcm_254, sample_pcm_254, sizeof(sample_pcm_254), 0, 0xFF);	// PCM - 254 samples
 	runTest(context, Z_MPCM_TYPE_PCM | (1<<Z_MPCM_FLAGS_LOOP), sample_pcm_254, sample_pcm_254, sizeof(sample_pcm_254), 0x7FF0, 0xC0);
 
 	runTest(context, Z_MPCM_TYPE_DPCM_TURBO | (1<<Z_MPCM_FLAGS_LOOP), kick_dpcm, kick_dpcm_output, sizeof(kick_dpcm), 0x7F00, 0xFF);
