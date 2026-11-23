@@ -27,7 +27,7 @@ $(BUILD_DIR):
 	$(SYMTOH) --prefix "Z_MPCM_" --locals $< $@
 
 %.asm: %.sym
-	$(CONVSYM) $< $@ -in txt -out asm -inopt "/fmt='%1023[^:.]: EQU 0x%08X'" -addprefix Z_MPCM_
+	$(SYMTOH) --prefix "Z_MPCM_" --outputFormat asm $< $@
 
 clean:
 	rm -rf $(BUILD_DIR)/*

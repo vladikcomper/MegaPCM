@@ -74,7 +74,7 @@ def main():
 			if args.outputFormat == 'h':
 				outputFilename.write(f'#define\t{args.prefix}{symbol.label.replace(".", "_").replace("#", "_")}\t0x{symbol.offset:x}\n')
 			elif args.outputFormat == 'asm':
-				outputFilename.write(f'{args.prefix}{symbol.label}:\tequ ${symbol.offset:x}\n')
+				outputFilename.write(f'{args.prefix}{symbol.label.replace("#", "_")}:\tequ ${symbol.offset:x}\n')
 
 if __name__ == '__main__':
 	main()
