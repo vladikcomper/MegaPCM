@@ -41,11 +41,9 @@ Demo:
 
 SampleTable:
 		;			type			pointer		Hz		flags
-voice:	dcSample	TYPE_PCM_TURBO,	Voice,		32000, 	FLAGS_SFX
 bgm:	dcSample	TYPE_DPCM,		TestBGM,	20600,	FLAGS_LOOP
 		dc.w	-1	; end marker
 
 ; ------------------------------------------------------------------------------
 
-	incdac	Voice, "common/voice.wav"
 	incdac	TestBGM, "common/bgm3.dpcmq"
