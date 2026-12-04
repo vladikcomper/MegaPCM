@@ -20,6 +20,7 @@ PauseLoop:
 
 	; WARNING! Always backup all registers except for `af`!
 	push	hl
+	; FIXME: Push VBlank routine to stack?
 	ld	hl, (VBlankRoutine)
 	ld	(VBlankRoutineCopy), hl
 	ld	hl, PauseLoop_VBlank

@@ -115,11 +115,10 @@ LOOP_CALIBRATION:	equ	80h		; - `CalibrationLoop` (see `loop-calibration.asm`)
 LoopIdCopy:		ds	1		; id of previously active loop (saved by `PauseLoop` for instance)
 StackCopy:		dw	1		; stores a copy of stack pointer
 VBlankRoutineCopy:	dw	1		; stores previous VBlank routine for nested loops
-
-CalibrationApplied:	ds	1		; set if calibration is applied for crappy emulators
 ; FIXME: This can be overriden by `VBlankRoutineCopy` and `StackCopy`
 CalibrationScore_ROM:	dw	1		; ROM read count per frame reported by calibration loop
 CalibrationScore_RAM:	dw	1		; RAM read count per frame reported by calibration loop
+CalibrationApplied:	ds	1		; set if calibration is applied for crappy emulators
 
 			align	2
 WorkRAM_End:		equ	$

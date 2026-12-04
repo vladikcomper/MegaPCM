@@ -468,7 +468,6 @@ DPCMLoop_VBlankPhase_LastIteration:
 
 	; NOTE: If pitch is 0, we won't proceed until it's updated, so we're skipping a frame.
 	; Due to implementation details, zero pitch breaks VBlank phase.
-	; WARNING! BUG! Pause/unpause during `WaitVBlankEnd` breaks everything
 .pitch_loop:
 	DPCM_LoadPitch						; 21	a, iyh = pitch
 	or	a						; 4	is pitch 0?

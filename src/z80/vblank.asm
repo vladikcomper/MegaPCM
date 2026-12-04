@@ -38,7 +38,7 @@ VoidInterrupt:
 WaitVBlankEnd:
 	di
 	ld	hl, (VBlankRoutine)
-	ld	(VBlankRoutineCopy), hl
+	push	hl
 	ld	hl, WaitVBlankEnd_VBlank
 	ld	(VBlankRoutine), hl
 	; fallthrough
@@ -52,7 +52,7 @@ WaitVBlankEnd:
 
 WaitVBlank_NR:
 	ei
-	
+
 .waitLoop:
 	nop
 	nop
@@ -76,4 +76,6 @@ WaitVBlankEnd_VBlank:
 
 	inc	sp				; skip return address
 	inc	sp				; ''
+	pop	hl				; restore previous VBlank routine
+	ld	(VBlankRoutine), hl		; ''
 	ret					; return to caller
