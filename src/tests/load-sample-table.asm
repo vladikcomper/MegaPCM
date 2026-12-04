@@ -207,21 +207,21 @@ Test_DPCMHQ_SampleRates:
 	dc.w	-1	; end marker
 
 @ST_UnsupportedSampleRate:
-	dcSample	TYPE_DPCM, @DPCMHQ_Dummy_25800Hz
+	dcSample	TYPE_DPCM, @DPCMHQ_Dummy_39200Hz
 	dc.w	-1	; end marker
 
 @ST_SupportedTurboRate:
-	dcSample	TYPE_DPCM_TURBO, @DPCMHQ_Dummy_25800Hz
+	dcSample	TYPE_DPCM_TURBO, @DPCMHQ_Dummy_39200Hz
 	dc.w	-1	; end marker
 
-@DPCMHQ_Dummy_25800Hz:
+@DPCMHQ_Dummy_39200Hz:
 	dc.b	"DQ1"
 	dc.b	0,0,2			; stream size (bytes)
-	dc.w	25800			; sample rate
+	dc.w	39200			; sample rate
 	dc.b	$00				; delta table type
 
 	dc.b	0, 0			; stream data
-@DPCMHQ_Dummy_25800Hz_End:
+@DPCMHQ_Dummy_39200Hz_End:
 	even
 
 @DPCM_Dummy:

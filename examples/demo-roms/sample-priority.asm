@@ -22,7 +22,7 @@ voice:			dcSample	TYPE_PCM_TURBO,	Voice,		32000, 	FLAGS_SFX	| PRIO_NORMAL
 ; ------------------------------------------------------------------------------
 Demo:
 	Console.SetXY #1, #1
-	Console.WriteLine "%<pal1>Mega PCM 2.1 Sample Priority Demo%<endl>%<endl>%<pal0>"
+	Console.WriteLine "%<pal1>Mega PCM 2.2 Sample Priority Demo%<endl>%<endl>%<pal0>"
 
 	jsr		MegaPCM_LoadDriver
 	lea		SampleTable, a0

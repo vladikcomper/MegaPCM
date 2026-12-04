@@ -35,7 +35,7 @@ SampleTable_End:	; this label exists solely to track number of samples
 ; ------------------------------------------------------------------------------
 CStr_UIBase:
 	dc.b	pal1
-	dc.b	'Mega PCM 2.1 - DMA Test', endl
+	dc.b	'Mega PCM 2.2 - DMA Test', endl
 	dc.b	'(c) 2024-2026, Vladikcomper', endl, endl, endl
 	dc.b	pal1
 	dc.b	'Sample Info:', endl, endl, pal2

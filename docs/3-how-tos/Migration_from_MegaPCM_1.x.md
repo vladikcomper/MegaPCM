@@ -234,12 +234,13 @@ Unfortunately, some pitches from 1.x are incompatible, especially for DPCM. This
 | **Mega PCM 1.x** | 1050 .. 28500 Hz                                 | 1050 .. 31450 Hz                                   |
 | **Mega PCM 2.0** | 100 .. 25100 Hz<br/>32000 Hz fixed (Turbo mode)  | 100 .. 20600 Hz                                    |
 | **Mega PCM 2.1** | 100 .. 25100 Hz<br/>32000 Hz fixed (Turbo mode)  | 100 .. 20600 Hz<br>25800 Hz fixed (Turbo mode)     |
+| **Mega PCM 2.2** | 100 .. 25100 Hz<br/>32000 Hz fixed (Turbo mode)  | 100 .. 25650 Hz<br>39200 Hz fixed (Turbo mode)     |
 
-As you can see, Mega PCM 2 has a higher maximum playback rate in turbo mode. However, due to addition of volume and pitch control in normal modes, max PCM rate is slightly lower and max DPCM rate is noticeably lower because Mega PCM 2's streaming system wasn't designed for DPCM (it was mostly added for feature-parity).
+As you can see, Mega PCM 2 has a higher maximum playback rate in turbo mode. Normal mode has overhead of volume effects and pitching, which reduces maximum rate.
 
 General takeaways from the above table:
 
-- If your DPCM sample's rate is higher than 20600 Hz, you need to convert it to PCM or upsample to 25800 Hz (since _Mega PCM 2.1_);
+- If your DPCM sample's rate is higher than 25650 Hz, you need to convert it upsample it to 39200 Hz (for Turbo DPCM mode);
 - If your PCM sample's rate is between 25100 and 28500 Hz, you need to either downsample it to 25100 Hz (recommended) or upsample to 32000 Hz.
 - In every other case, you can set the correct sample rate without sample data conversion.
 
@@ -254,7 +255,7 @@ Let's take another look at our "mostly converted" sample table from the previous
     dcSample   TYPE_DPCM,  Kick,       $08                 ; $81
     dcSample   TYPE_DPCM,  Snare,      $08                 ; $82
     dcSample   TYPE_DPCM,  Timpani,    $1B                 ; $83
-    dcSample   TYPE_PCM,   MySFX,      $02,   FLAGS_SFX    ; $84
+    dcSample   TYPE_DPCM,  MySFX,      $02,   FLAGS_SFX    ; $84
     dc.w    -1
 ```
 
@@ -271,7 +272,7 @@ If you complete follow next sections carefully, you should get the following res
     dcSample   TYPE_DPCM,  Kick,       17478               ; $81
     dcSample   TYPE_DPCM,  Snare,      17478               ; $82
     dcSample   TYPE_DPCM,  Timpani,    8000                ; $83 (rounded)
-    dcSample   TYPE_PCM,   MySFX,      25100,   FLAGS_SFX  ; $84 (rounded)
+    dcSample   TYPE_DPCM,  MySFX,      25100,   FLAGS_SFX  ; $84 (rounded)
     dc.w    -1
 ```
 
@@ -356,11 +357,11 @@ Use this table if your target sample's type is `TYPE_DPCM`. Note that allowed pi
 
 | **Mega PCM 1.x Pitch** | **Converted Mega PCM 2.x Sample rate, Hz**                                        |
 |------------------------|-----------------------------------------------------------------------------------|
-| $01 (1)                | 31455 (**UNSUPPORTED!** Convert to `TYPE_PCM_TURBO` at ~32000 Hz)                 |
-| $02 (2)                | 28230 (**UNSUPPORTED!** Convert to `TYPE_PCM_TURBO` at ~32000 Hz)                 |
-| $03 (3)                | 25605 (**UNSUPPORTED!** Set type to `TYPE_DPCM_TURBO` at ~25800 Hz)               |
-| $04 (4)                | 23426 (**UNSUPPORTED!** Convert to `TYPE_PCM` at 23426 Hz)                        |
-| $05 (5)                | 21590 (**UNSUPPORTED!** Convert to `TYPE_PCM` at 21590 Hz or 22050 Hz if rounded) |
+| $01 (1)                | 31455 (**UNSUPPORTED!** Convert to `TYPE_DPCM_TURBO` at ~39200 Hz)                |
+| $02 (2)                | 28230 (**UNSUPPORTED!** Convert to `TYPE_DPCM_TURBO` at ~39200 Hz)                |
+| $03 (3)                | 25605                                                                             |
+| $04 (4)                | 23426                                                                             |
+| $05 (5)                | 21590 (or round to 22050 Hz if that was the intended rate)                        |
 | $06 (6)                | 20020                                                                             |
 | $07 (7)                | 18663                                                                             |
 | $08 (8)                | 17478                                                                             |

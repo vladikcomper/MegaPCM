@@ -16,7 +16,7 @@ Num_Samples:	equ	(SampleTable_End-SampleTable)/10
 ; ------------------------------------------------------------------------------
 Main:
 	Console.SetXY #1, #1
-	Console.WriteLine "%<pal1>Mega PCM 2.1 Sample player"
+	Console.WriteLine "%<pal1>Mega PCM 2.2 Sample player"
 	Console.WriteLine "(c) 2024-2026, Vladikcomper%<endl>%<pal0>"
 
 	jsr		MegaPCM_LoadDriver

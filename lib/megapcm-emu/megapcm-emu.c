@@ -44,7 +44,7 @@ static inline uint8_t MPCM_SampleRateToPitch(uint8_t type, uint16_t sample_rate)
 	if (type == MPCM_TYPE_PCM_TURBO && sample_rate == 32000) {
 		result = 0xFF;
 	}
-	else if (type == MPCM_TYPE_DPCM_TURBO && sample_rate == 25800) {
+	else if (type == MPCM_TYPE_DPCM_TURBO && sample_rate == 39200) {
 		result = 0xFF;
 	}
 	else if (type == MPCM_TYPE_PCM) {
