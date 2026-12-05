@@ -5,7 +5,7 @@
 
 - Completely rewrote DPCM and DPCM-HQ playback which allowed for higher playback rates:
     - DPCM/DPCM-HQ Turbo playback rate is now 39200 Hz (was 25800 Hz);
-    - DPCM/DPCM-HQ normal playback rate is now up to 25605 Hz (was 20600 Hz);
+    - DPCM/DPCM-HQ normal playback rate is now up to 25650 Hz (was 20600 Hz);
 - Improved looping logic in PCM and PCM Turbo playback:
     - If `FLAGS_LOOP` is used, looping now has almost zero latency; older versions flushed the buffer re-initialized playback code, which added a microscopic delay;
 - **Bundles**: Forgot to expose `Z_MPCM_LOOP_DPCM_TURBO` constant;
