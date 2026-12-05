@@ -120,9 +120,10 @@ DPCMTurboLoop_NormalPhase:
 
 	; Decode and play Nibble 0 from the sample buffer
 	di							; 4
-	DPCMTurbo_Run_Nibble0_DI			; 41	af <=> af', de' <=> hl'
+	DPCMTurbo_Run_Nibble0_DI				; 41	af <=> af', de' <=> hl'
 
 	; Sync block (post-playback)
+	; FIXME: Collapse nop's
 	push	af						; 11
 	pop	af						; 10
 	nop							; 4

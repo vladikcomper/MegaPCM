@@ -11,7 +11,7 @@
 #include <megapcm.symbols.h>
 
 /**
- * Mega PCM sample native record format, as presented in Z80 definitions
+ * Mega PCM native sample record format, as presented in Z80 definitions
  */
 typedef struct {
 	uint8_t flags;
