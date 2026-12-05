@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Dict, NamedTuple, Union, List, Tuple
 
 
-InjectData = NamedTuple('InjectData', size=int, expression=str, inline=bool)
+InjectData = NamedTuple('InjectData', [("size",int), ("expression",str), ("inline",bool)])
 
 
 @dataclass

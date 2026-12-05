@@ -4,7 +4,7 @@
 ; ------------------------------------------------------------------------------
 Demo:
 	Console.SetXY #1, #1
-	Console.WriteLine "%<pal1>Mega PCM 2.1 Sample Volume Demo%<endl>%<endl>%<pal0>"
+	Console.WriteLine "%<pal1>Mega PCM 2.2 Sample Volume Demo%<endl>%<endl>%<pal0>"
 
 	jsr		MegaPCM_LoadDriver
 	lea		SampleTable(pc), a0

@@ -11,7 +11,7 @@
 #include <megapcm.symbols.h>
 
 /**
- * Mega PCM 2.1 sample record format, as presented in Z80 definitions
+ * Mega PCM native sample record format, as presented in Z80 definitions
  */
 typedef struct {
 	uint8_t flags;
@@ -75,8 +75,4 @@ void MPCM_SetPan(Z80VM_Context * context, uint8_t pan);
 void MPCM_SetSFXPan(Z80VM_Context * context, uint8_t pan);
 void MPCM_SetVolume(Z80VM_Context * context, uint8_t volume);
 void MPCM_SetSFXVolume(Z80VM_Context * context, uint8_t volume);
-
-/**
- * Displays Mega PCM's last error code in human-readable form
- */
-void MPCM_ThrowLastErrorCode(Z80VM_Context * context);
+void MPCM_SetActiveSamplePitch(Z80VM_Context * context, uint8_t pitch);

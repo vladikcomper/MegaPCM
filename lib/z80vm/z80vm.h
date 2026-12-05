@@ -3,6 +3,8 @@
 
 #include "z80emu.h"
 
+#include <assert.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -43,6 +45,7 @@ struct Z80VM_Context {
 	size_t ROMsize;
 	uint16_t ROMBankId;
 	uint8_t ROMBankRegPos;
+	bool ROMCycleStealing;	// cycle stealing emulation support
 
 	/* Callback support */
 	Z80VM_WriteByteCallback onWriteByte;
@@ -53,7 +56,7 @@ struct Z80VM_Context {
 	uint16_t (*traceMessageTbl)[0x2000];
 	uint16_t (*traceExceptionTbl)[0x2000];
 	char* traceTextBuffer;
-	uint8_t traceEnabled;
+	bool traceEnabled;
 
 	/* Custom state extension (can be set to any external struct) */
 	void * stateExtension;
@@ -81,6 +84,12 @@ void Z80VM_Destroy(Z80VM_Context * context);
 /* VM-specific inline functions					*/
 /* -------------------------------------------- */
 
+static inline void Z80VM_DumpCPURegisters(Z80VM_Context * context) {
+	fprintf(stderr, "AF=%04X,  BC=%04X,  DE=%04X,  HL=%04X\n", context->z80State.registers.word[Z80_AF], context->z80State.registers.word[Z80_BC], context->z80State.registers.word[Z80_DE], context->z80State.registers.word[Z80_HL]);
+	fprintf(stderr, "AF'=%04X, BC'=%04X, DE'=%04X, HL'=%04X\n", context->z80State.alternates[Z80_AF], context->z80State.alternates[Z80_BC], context->z80State.alternates[Z80_DE], context->z80State.alternates[Z80_HL]);
+	fprintf(stderr, "IX=%04X,  IY=%04X, PC=%04X\n", context->z80State.registers.word[Z80_IX], context->z80State.registers.word[Z80_IY], context->z80State.pc);
+}
+
 static inline void Z80VM_WriteYMRegister(uint8_t reg, uint8_t val, uint8_t port, Z80VM_Context * context) {
 	// Per-channel regiters (Port 0, 1)
 	if (reg >= 0xA0 && reg <= 0xB8) {
@@ -92,27 +101,23 @@ static inline void Z80VM_WriteYMRegister(uint8_t reg, uint8_t val, uint8_t port,
 	}
 	else {
 		fprintf(stderr, "%s: Illegal or unsupported YM write: %X %X, port %X\n", __func__, reg, val, port);
+		Z80VM_DumpCPURegisters(context);
 		abort();
 	}
 }
 
 static inline uint8_t Z80VM_ReadROMByte(uint16_t address, Z80VM_Context * context) {
-	if (address < 0x8000) {
-		fprintf(stderr, "%s: Invalid in-bank address: %04X\n", __func__, address);
-		abort();
-	}
+	assert(address >= 0x8000);
 	const size_t absoluteAddress = (address & 0x7FFF) + context->ROMBankId * 0x8000;
 	if (absoluteAddress >= context->ROMsize) {
 		fprintf(stderr, "%s: Attempt to read outside of ROM: %08lX (pc=%04X)\n", __func__, absoluteAddress, context->z80State.pc);
+		Z80VM_DumpCPURegisters(context);
 		abort();
 	}
+	if (context->ROMCycleStealing) {
+		context->z80State.cycles_emulated += 3;
+	}
 	return context->ROM[absoluteAddress];
-}
-
-static inline void Z80VM_DumpCPURegisters(Z80VM_Context * context) {
-	fprintf(stderr, "AF=%04X,  BC=%04X,  DE=%04X,  HL=%04X\n", context->z80State.registers.word[Z80_AF], context->z80State.registers.word[Z80_BC], context->z80State.registers.word[Z80_DE], context->z80State.registers.word[Z80_HL]);
-	fprintf(stderr, "AF'=%04X, BC'=%04X, DE'=%04X, HL'=%04X\n", context->z80State.alternates[Z80_AF], context->z80State.alternates[Z80_BC], context->z80State.alternates[Z80_DE], context->z80State.alternates[Z80_HL]);
-	fprintf(stderr, "IX=%04X,  IY=%04X, PC=%04X\n", context->z80State.registers.word[Z80_IX], context->z80State.registers.word[Z80_IY], context->z80State.pc);
 }
 
 
@@ -146,6 +151,7 @@ static inline uint8_t Z80_ReadByte(uint16_t address, Z80VM_Context * context) {
 	}
 
 	fprintf(stderr, "%s: Illegal read: %04X at %04X\n", __func__, address, context->z80State.pc);
+	Z80VM_DumpCPURegisters(context);
 	abort();
 }
 
@@ -192,6 +198,7 @@ static inline void Z80_WriteByte(uint16_t address, uint8_t value, Z80VM_Context 
 	else {
 	illegalWrite:
 		fprintf(stderr, "%s: Illegal write: %04X: %02X\n", __func__, address, value);
+		Z80VM_DumpCPURegisters(context);
 		abort();
 	}
 }

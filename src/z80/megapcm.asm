@@ -1,33 +1,45 @@
 
-; ==============================================================
-; --------------------------------------------------------------
-; Mega PCM 2.0
-; --------------------------------------------------------------
-; (c) 2023-2024, Vladikcomper
-; --------------------------------------------------------------
+; ==============================================================================
+; ------------------------------------------------------------------------------
+; Mega PCM 2.2
+; ------------------------------------------------------------------------------
+; (c) 2023-2026, Vladikcomper
+; ------------------------------------------------------------------------------
 
-; --------------------------------------------------------------
-; Naming convetions:
+; ------------------------------------------------------------------------------
+; Naming conventions:
 ;
 ; - `SomeLabel_EXX` - routine expects alternative regiters
-;	(`exx` must be executed before calling or jumping to it!)
+;	(`exx` must be executed before calling or jumping to it)
+; - `SomeLabel_EXAF` - routine expects af and af' to be swapped
+;	(`ex af, af'` must be run before calling or jumping)
+; - `SomeLabel_EXHL` - routine expects hl and de to be swapped
+;	(`ex de, hl` must be run before calling or jumping)
+; - `SomeLabel_EXHLA` - routine expects hl' and de' to be swapped
+;	(`exx : ex de, hl : exx` must be run before calling or jumping)
 ; - `SomeLabel_DI` - routine expects interrupts to be disabled
-;	(`di` must be executed before calling or jumping to it!)
+;	(`di` must be executed before calling or jumping to it)
 ; - `SomeLabel_NR` - routine is a NO RETURN
 ;	(it fully resets stack and currently running loop)
-; --------------------------------------------------------------
-
+; ------------------------------------------------------------------------------
 
 	include	'vars.asm'
-	include	'trace.asm'		; trace support for Z80VM
+	include	'count-space.asm'		; helpers for counting free bytes
+	include	'trace.asm'			; trace support for Z80VM
+	include	'set-bank.defs.asm'		; set bank module defs
+	include	'waste-cycles.defs.asm'		; waste cycles module defs
+	include	'loop-pcm.defs.asm'		; normal mode playback macros for PCM streams
+	include	'loop-dpcm.defs.asm'		; normal mode playback macros for DPCM streams
+	include	'loop-pcm-turbo.defs.asm'	; "Turbo" mode playback macros for PCM streams
+	include	'loop-dpcm-turbo.defs.asm'	; "Turbo" mode playback macros for DPCM streams
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
 	device	NOSLOT64K
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; Exported symbols and equates
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
 	; Exported RAM variables
 	export	DriverReady
@@ -38,11 +50,9 @@
 	export	SFXPanInput
 	export	LoopId
 	export	ActiveSamplePitch
-	export	VBlankActive
 	export	CalibrationApplied
 	export	CalibrationScore_ROM
 	export	CalibrationScore_RAM
-	export	LastErrorCode
 
 	; Exported program locations
 	export	SampleTable
@@ -55,6 +65,7 @@
 	export	LOOP_PCM
 	export	LOOP_PCM_TURBO
 	export	LOOP_DPCM
+	export	LOOP_DPCM_TURBO
 	export	LOOP_CALIBRATION
 	export	TYPE_NONE
 	export	TYPE_PCM
@@ -63,80 +74,54 @@
 	export	TYPE_DPCM_TURBO
 	export	TYPE_DPCM_HQ
 	export	TYPE_DPCM_HQ_TURBO
-	export	ERROR__BAD_SAMPLE_TYPE
-	export	ERROR__UNKNOWN_COMMAND
 
-; --------------------------------------------------------------
-; Driver's entry points
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
+; Fast-call routines (for use with RST)
+; ------------------------------------------------------------------------------
 
+	; RST 00h - `Waste21Cycles`
 	org	00h
-Driver_Start:
+
+	; NOTE: This is later overwritten for `waste21Cycles` macro by `CycleWaster_Init`
 	di				; disable interrupts
 	im	1			; interrupt mode 1
 	jp	InitDriver
 
-; --------------------------------------------------------------
-; Bank-switch routines
-; --------------------------------------------------------------
-; NOTE: The must be stored at offset 08h to make use of RST
-; instruction for fast calls.
-; --------------------------------------------------------------
-
-	org	08h
+	; RST 08h - `SetBank` routine
+	; RST 10h - `SetBank2` routine
+	orgAndCount	08h
 	include	'set-bank.asm'		; bank-switching routines
 
-; --------------------------------------------------------------
-; Driver version magic string
-; --------------------------------------------------------------
+	; RST 30h - `ProcessCommandInput` routine
+	orgAndCount	30h
+	include	'process-command-input.asm'
 
-	db	'MegaPCM v.2.1', 0
+	; RST 38h - Standard VBlank handler
+	orgAndCount	38h
+	include	'vblank.asm'
 
-; --------------------------------------------------------------
-; Vertical interrupts handler with dynamic jump
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
+; Modules
+; ------------------------------------------------------------------------------
 
-	org	38h
-VBlank:
-	jp	VoidInterrupt	; NOTE: self-modifying code
+	include 'process-command-input-2.asm'
+	include	'play-sample.asm'
+	include	'loop-dpcm-common.asm'
 
-VBlankRoutine:	equ	VBlank+1
-
-; --------------------------------------------------------------
-VoidInterrupt:
-	TraceException	"Invalid interrupt"
-	ret
-
-; --------------------------------------------------------------
-; Playback functions (macros only)
-; --------------------------------------------------------------
-
-	include	'playback.asm'
-	include	'playback-turbo.asm'
-
-; --------------------------------------------------------------
-; Misc. modules (Part 1)
-; --------------------------------------------------------------
-
-	include	'init.asm'
-	include 'process-command.asm'
-
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; Mega PCM loops (Part 1)
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
-	include	'loop-calibration.asm'
 	include	'loop-idle.asm'
 	include	'loop-pause.asm'
 	include	'loop-pcm.asm'
-	include	'loop-pcm-turbo.asm'
-	include	'loop-dpcm.asm'
+	include	'loop-dpcm-turbo.asm'
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; Mega PCM buffers and tables (aligned on 256-byte boundaries)
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
-	align	100h
+	alignAndCount	100h
 
 ; --------------------------------
 ; 256-byte playback ring buffer
@@ -158,8 +143,17 @@ SampleBuffer:
 ; -------------------------
 
 DPCMTables:
-	ds	100h, 0	; for nibble 0
-	ds	100h, 0	; for nibble 1
+	; NOTE: Both tables are dynamically filled by `LoadDPCMTable_DI`
+	ds	100h, 0	; nibble 0 table
+	;ds	100h, 0	; nibble 1 table (overwritten, see below)
+
+	; NOTE: Space for nibble 1 table is reused by init routine and calibration loop.
+	; They can be safely trashed after initialization.
+	include	'init.asm'
+	include	'loop-calibration.asm'
+	align	100h
+
+	assert $-DPCMTables = 200h
 
 ; -----------------
 ; Sample table
@@ -184,35 +178,32 @@ SampleTable_End:
 VolumeTables:
 	include	'volume-tables.asm'
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; Cycle waster (aligned on 256-byte boundary)
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
 	align	100h
 
 	include	'waste-cycles.asm'
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; Mega PCM loops (Part 2)
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
-	include	'loop-dpcm-turbo.asm'
+	include	'loop-pcm-turbo.asm'
+	include	'loop-dpcm.asm'
 
-; --------------------------------------------------------------
-; Misc. modules (Part 2)
-; --------------------------------------------------------------
-
-	include	'play-sample.asm'
-	include	'load-dpcm-table.asm'
-
-Driver_End:
-
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; Dumping the data ...
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
+
+	; Report remaining free bytes in the driver
+	assert $ <= Stack_Boundary
+	dsAndCount Stack_Boundary-$	; count free bytes until stack boundary
+	ReportFreeBytes
 
 	; Dumps final assembled code to the OUTPATH
-	savebin	OUTPATH, Driver_Start, Driver_End
+	savebin	OUTPATH, 0, 2000h
 
 	; Dumps trace data to TRACEPATH
 	TraceDataSave TRACEPATH

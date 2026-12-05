@@ -1,43 +1,70 @@
 
-; ==============================================================
-; --------------------------------------------------------------
-; Mega PCM 2.1
-; --------------------------------------------------------------
-; Fast DPCM decode table generation
+; ==============================================================================
+; ------------------------------------------------------------------------------
+; Mega PCM 2.2
 ;
+; Common DPCM loop routines
+; ------------------------------------------------------------------------------
 ; (c) 2023-2026, Vladikcomper
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
-; --------------------------------------------------------------
-; Generates fast DPCM decode tables
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
+; Routines to setup DPCM and DPCM-HQ loops
+; ------------------------------------------------------------------------------
 ; INPUT:
-;	a	= DPCM table index * 10h
+;	a	= Loop Id
+;	hl	= VBlank routine
+;	ix	Pointer to `sSample` structure
 ;
 ; USES:
 ;	af, bc, de, hl, bc', de', hl', ix, iy, Blast processing
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
-	; All DPCM delta tables (tables 0 though 2) should be within the same 256-byte block for the below optimization to work
-	assert (DPCM_DeltaTable_0>>8)==(DPCM_DeltaTable_2>>8)
+SetupDPCMLoop:
+	ld	(LoopId), a
+	ld	(VBlankRoutine), hl
 
-LoadDPCMTable_DI:
+	call	LoadActiveSampleData_DI		; `ActiveSample` is initialized with data from `ix`
+
+	ld	hl, DPCM_DeltaTable_0
+	jp	LoadDPCMTable_DI		; NOTE: This trashes *all* registers, so we have to do it after `LoadActiveSampleData_DI`
+
+; ------------------------------------------------------------------------------
+SetupDPCMHQLoop:
+	ld	(LoopId), a
+	ld	(VBlankRoutine), hl
+
+	call	LoadActiveSampleData_DI		; `ActiveSample` is initialized with data from `ix`
+
+	; Set initial ROM bank (required for reading the header)
+	ld	a, (ActiveSample+sActiveSample.startBank)
+	rst	SetBank__#CanRunEI
+	di
+
+	; Load DPCM delta table based on last byte from the header (read back to header)
+	ld	hl, (ActiveSample+sActiveSample.startOffset)
+	dec	l				; move back to read last byte of the header (we're sure this won't cross the bank boundary or even 256-byte boundary)
+	ld	a, (hl)				; a = Delta table index * 10h
 	add	DPCM_DeltaTable_0 & 0FFh
 	ld	h, DPCM_DeltaTable_0>>8		; hl = DPCM Delta table offset
 	ld	l, a				; ''
+	;jp	LoadDPCMTable_DI		; NOTE: This trashes *all* registers, so we have to do it after `LoadActiveSampleData_DI`
 	; fallthrough
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; Generates fast DPCM decode tables
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; INPUT:
 ;	hl	= Source deltas array
 ;
 ; USES:
 ;	af, bc, de, hl, bc', de', hl', ix, iy, Blast processing
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
-LoadDPCMTable2_DI:
+LoadDPCMTable_DI:
+	; All DPCM delta tables (tables 0 though 2) should be within the same 256-byte block for the below optimization to work
+	assert (DPCM_DeltaTable_0>>8)==(DPCM_DeltaTable_2>>8)
+
 	; TODO: Catch nested attempts to use `(StackCopy)`
 	ld	(StackCopy), sp			; 20
 
@@ -90,7 +117,7 @@ LoadDPCMTable2_DI:
 	ret					; 10
 	; Total cycles: 20 + 1918 + 1986 + 20 + 10 = 3954 (~7.72 cycles per byte)
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 DPCM_DeltaTable_0:	; standard DPCM table / DPCM-HQ table type 0x00
 	db	000h, 001h, 002h, 004h, 008h, 010h, 020h, 040h
 	db	080h, 0FFh, 0FEh, 0FCh, 0F8h, 0F0h, 0E0h, 0C0h

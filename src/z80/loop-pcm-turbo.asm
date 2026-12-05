@@ -1,19 +1,19 @@
 
-; ==============================================================
-; --------------------------------------------------------------
-; Mega PCM 2.0
-; --------------------------------------------------------------
-; Turbo PCM loop module
+; ==============================================================================
+; ------------------------------------------------------------------------------
+; Mega PCM 2.2
 ;
-; (c) 2023-2024, Vladikcomper
-; --------------------------------------------------------------
+; Turbo PCM loop module
+; ------------------------------------------------------------------------------
+; (c) 2023-2026, Vladikcomper
+; ------------------------------------------------------------------------------
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; Loop initialization
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; INPUT:
 ;	ix	Pointer to `sSampleInput` structure
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
 PCMTurboLoop:
 	di
@@ -30,32 +30,29 @@ PCMTurboLoop:
 	call	LoadActiveSampleData_DI		; `ActiveSample` is initialized with data from `ix`
 	ld	ix, ActiveSample
 
-; --------------------------------------------------------------
-PCMTurboLoop_Reload:
-
-	; Set initial ROM bank ...
-	ld	a, (ActiveSample+sActiveSample.startBank)
-	rst	SetBank
-
-	di
+	; Init playback registers ...
+	PCMTurbo_Init_DI SampleBuffer
 
 	; Init read ahead registers ...
 	ld	de, SampleBuffer
+
+PCMTurboLoop_Reload_DI:
 	ld	hl, (ActiveSample+sActiveSample.startOffset)
 	ld	bc, (ActiveSample+sActiveSample.startLength)
 
-	; Init playback registers ...
-	PlaybackTurbo_Init_DI	SampleBuffer
+	; Set initial ROM bank ...
+	ei
+	ld	a, (ActiveSample+sActiveSample.startBank)
+	rst	SetBank__#CanRunEI
 
-
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; PCM-Turbo: Main playback loop (readahead & playback)
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; Registers:
 ;	bc	= Remaining length in ROM bank
 ;	de 	= Sample buffer pos (read-ahead)
 ;	hl	= ROM pos
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
 PCMTurboLoop_NormalPhase_NoCycleStealing:
 	ld	a, 0h						; +7*	used as entry point to the loop for poor emulators
@@ -71,24 +68,25 @@ PCMTurboLoop_NormalPhase:
 
 	; Handle playback
 .Playback_DI:
-	PlaybackTurbo_Run_DI					; 30	playback a buffered sample
+	PCMTurbo_Run_DI						; 30	playback a buffered sample
 	ei							; 4	we only allow interrupts before buffering samples
-	PlaybackTurbo_ChkReadaheadOk	e, d, PCMTurboLoop_NormalPhase	; 18
-	; Total "PCMTurboLoop_NormalPhase" cycles: 105+*
-	; *) additional cycles lost due to M68K bus access	
+	PCMTurbo_ChkReadaheadOk	e, d				; 8
+.sm1:	jp	nc, PCMTurboLoop_NormalPhase			; 10	NOTE: Self-modifying code, jump location can be altered by calibration
+	; Total "PCMTurboLoop_NormalPhase" cycles: 105 + 7*
+	; *) additional cycles lost due to M68K bus access
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 .ReadAheadFull:
 	; Waste 53 + 7* cycles (we cannot handle "read-ahead" now)
 	push	hl						; 11
 	inc	hl						; 6
-	inc	hl						; 6
-	add	hl, bc						; 11
+	dec	hl						; 6
+	add	hl, hl						; 11
 	pop	hl						; 10
 	di							; 4
 	jr	.Playback_DI					; 12
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 .ReadAheadExhausted_DI:
 	; NOTE: Enabling interrupts so we don't miss VBlank if it fires.
 	; Initial VBlank trigger lasts ~171 cycles, so we shouldn't disable
@@ -101,29 +99,32 @@ PCMTurboLoop_NormalPhase:
 	cp	(ix+sActiveSample.endBank)			; current bank is the last one?
 	jr	nz, PCMTurboLoop_NormalPhase_LoadNextBank	; if not, branch
 
-	; TODO: Make sure we waste as many cycles as half of the drain iteration
+	; Are we looping?
+	bit	FLAGS_LOOP, (ix+sActiveSample.flags)		; is sample set to loop?
+	jr	z, PCMTurboLoop_DrainPhase			; if not, drain the remaining samples
+	di							; NOTE: Disabling interrupts isn't necessary, but we do it for consistency anyways
+	jp	PCMTurboLoop_Reload_DI				; otherwise, reload playback position
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; PCM-Turbo: Draining loop (playback only)
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
 PCMTurboLoop_DrainPhase:
 	; Handle playback in draining mode
 	di							; 4
-	PlaybackTurbo_Run_Draining	e, .Drained_EXX_DI	; 41/20
-	ei							; 4
+	PCMTurbo_Run_Draining e, .Drained_EXX_DI		; 41/24
 
-	; Waste 56+7* cycles (instead of handling readahead)
-	push	hl						; 11
-	push	bc						; 11
-	add	hl, bc						; 11
-	pop	bc						; 10
-	pop	hl						; 10
+	; Waste 56 + 7* cycles (instead of handling readahead)
+	waste21Cycles						; 21
+	ret	z						; 5	NOTE: Z=0
+	ei							; 4
+	waste21Cycles						; 21
+	nop							; 4
 	jp	PCMTurboLoop_DrainPhase				; 10
-	; Total "PCMTurboLoop_DrainPhase" cycles: 105+*
+	; Total "PCMTurboLoop_DrainPhase" cycles: 105 + 7*
 	; *) additional cycles lost due to M68K bus access	
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 .Drained_EXX_DI:
 	exx
 
@@ -133,13 +134,10 @@ PCMTurboLoop_DrainPhase:
 	; "DMA protection" (avoiding ROM access during VBlank)
 	ei
 
-	bit	FLAGS_LOOP, (ix+sActiveSample.flags)		; is sample set to loop?
-	jp	nz, PCMTurboLoop_Reload				; re-enter playback loop
-
 	; Return from the playback loop
 	ret
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 PCMTurboLoop_NormalPhase_LoadNextBank:
 	; Prepare next bank id
 	ld	a, (CurrentBank)
@@ -154,37 +152,24 @@ PCMTurboLoop_NormalPhase_LoadNextBank:
 .length_ok:
 
 	; Switch to the next ROM bank
-	rst	SetBank2
+	rst	SetBank2__#RunsEI
 
 	; Jump back to playback loop where we left off...
 	di
 	jp	PCMTurboLoop_NormalPhase.Playback_DI
 
-; --------------------------------------------------------------
-; PCM-Turbo: Apply calibration for inaccurate emulators
-; --------------------------------------------------------------
-; NOTE: This is when finishing `CalibrationLoop`, only if
-; calibration is required. Calibration cannot be reverted.
-; --------------------------------------------------------------
-
-PCMTurboLoop_ApplyCalibration:
-	ld	hl, PCMTurboLoop_NormalPhase.chkReadahead_sm1+1
-	ld	(hl), PCMTurboLoop_NormalPhase_NoCycleStealing&0FFh
-	inc	hl
-	ld	(hl), PCMTurboLoop_NormalPhase_NoCycleStealing>>8
-	ret
-
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; PCM-Turbo: VBlank loop (playback only)
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
 PCMTurboLoop_VBlank_Loop_DrainDoneSync_EXX:
-	; Waste 21 cycles
+	; Waste 17 cycles
 	exx						; 4
-	ld	a, 00h					; 7
+	nop						; 4
 	jp	PCMTurboLoop_VBlankPhase.FetchWindow	; 10
+	; WARNING! This wastes 1 extra cycle!
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 PCMTurboLoop_VBlank:
 	push	af
 	push	bc
@@ -193,21 +178,18 @@ PCMTurboLoop_VBlank:
 	; This means in worst-case scenario, we must play 191 samples to survive VBlank.
 	ld	b, 191-1+1
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 PCMTurboLoop_VBlankPhase:
 	; Handle sample playback in draining mode
-	PlaybackTurbo_Run_Draining	e, PCMTurboLoop_VBlank_Loop_DrainDoneSync_EXX	; 41/20
+	PCMTurbo_Run_Draining e, PCMTurboLoop_VBlank_Loop_DrainDoneSync_EXX	; 41/24
 
 .FetchWindow:
-	; Slightly late, but report we're in VBlank
-	ld	a, 0FFh					; 7
-	ld	(VBlankActive), a			; 13
-
-	; Waste 44 + 7* cycles (simulate fetching samples)
-	ld	a, 00h					; 7*	emulate M68K bus access delay
-	push	bc					; 11
-	ld	bc, 00h					; 10
-	pop	bc					; 10
+	; Waste 64 + 7* cycles (simulate fetching samples)
+	waste21Cycles					; 21
+	inc	hl					; 6
+	dec	hl					; 6
+	waste21Cycles					; 21
+	nop						; 4
 	djnz	PCMTurboLoop_VBlankPhase		; 8/13
 	; Total "PCMTurboLoop_VBlankPhase" cycles: 105 + 7*
 	; *) emulated lost cycles on M68K bus access
@@ -215,12 +197,9 @@ PCMTurboLoop_VBlankPhase:
 .LastIteration:
 	; Handle sample playback in the last iteration
 	nop						; 4
-	PlaybackTurbo_Run_Draining_NoSync	e	; 41/24
+	PCMTurbo_Run_Draining_NoSync e			; 41/24
 
 	rst	ProcessCommandInput			; 11+22	returns a=0 once driver input is processed
-
-	; TODO: assert a=0
-	ld	(VBlankActive), a			; 13	report we're out of VBlank
 
 	pop	bc					; 10
 	pop	af					; 10

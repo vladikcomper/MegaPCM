@@ -400,7 +400,7 @@ MPCM_ST_WAVE_BAD_SAMPLE_RATE:       equ $24     ; WAVE error: Unsupported sample
 MPCM_ST_WAVE_MISSING_DATA_CHUNK:    equ $25     ; WAVE error: Failed to locate 'data' chunk
 
 MPCM_ST_DPCM_HQ_UNSUPPORTED_VERSION:equ $30     ; DPCM-HQ error: Unsupported version specified in header
-MPCM_ST_DPCM_HQ_BAD_SAMPLE_RATE:    equ $31     ; DPCM-HQ error: Unsupported sample rate. Use <=20600 Hz for TYPE_DPCM or 25800 Hz for TYPE_DPCM_TURBO.
+MPCM_ST_DPCM_HQ_BAD_SAMPLE_RATE:    equ $31     ; DPCM-HQ error: Unsupported sample rate. Use <=25650 Hz for TYPE_DPCM or 39200 Hz for TYPE_DPCM_TURBO.
 ```
 
 ### `MegaPCM_PlaySample`
