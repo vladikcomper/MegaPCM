@@ -1,6 +1,20 @@
 
 # Mega PCM 2 Changelog
 
+## Version 2.2 (Draft)
+
+- Completely rewrote DPCM and DPCM-HQ playback which allowed for higher playback rates:
+    - DPCM/DPCM-HQ Turbo playback rate is now 39200 Hz (was 25800 Hz);
+    - DPCM/DPCM-HQ normal playback rate is now up to 25605 Hz (was 20600 Hz);
+- Improved looping logic in PCM and PCM Turbo playback:
+    - If `FLAGS_LOOP` is used, looping now has almost zero latency; older versions flushed the buffer re-initialized playback code, which added a microscopic delay;
+- **Bundles**: Forgot to expose `Z_MPCM_LOOP_DPCM_TURBO` constant;
+- **Bundles**: Dropped support for undocumented `Z_MPCM_LastErrorCode` and `Z_MPCM_VBlankActive` variables (they are removed from Z80 code due to optimization and size constraints);
+- **Bugfix:** Fixed an extremely rare data race that could interrupt bankswitching, then never complete it, leaving driver at an incorrect bank. The only way to reproduce this is to play a very short sample that crosses bank boundary in a loop, then manage to send "stop playback" command in the middle of a bankswitch;
+- **Bugfix:** Sending an unknown command during pause would mistakenly trigger unpause instead of being ignored;
+- **Bugfix:** Playing the first sample from bank FF wouldn't work because bankswitch system cached this value as a "dummy" starting bank initially. This bank is not reachable on real hardware anyways, so it's unlikely to ever trigger this bug.
+
+
 ## Version 2.1 (2026-05-10)
 
 - New DPCM-HQ format is now supported, a higher quality version of DPCM retaining the same size.
