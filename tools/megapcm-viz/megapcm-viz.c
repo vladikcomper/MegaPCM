@@ -153,7 +153,7 @@ static inline bool Viz_HandleEvents(VizState* viz) {
 					return false;	// also stop running
 				} else if (e.key.key == SDLK_UP && viz->selected_menu_item) {
 					viz->selected_menu_item -= 1;
-				} else if (e.key.key == SDLK_DOWN && viz->selected_menu_item <= MAX) {
+				} else if (e.key.key == SDLK_DOWN && viz->selected_menu_item < MAX) {
 					viz->selected_menu_item += 1;
 				} else if (e.key.key == SDLK_LEFT || e.key.key == SDLK_RIGHT) {
 					#define CLAMP(val, min, max) ((val) < (min) ? (min) : ((val) > (max) ? (max) : (val)))
