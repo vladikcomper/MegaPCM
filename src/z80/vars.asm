@@ -1,12 +1,12 @@
 
-; ==============================================================
-; --------------------------------------------------------------
-; Mega PCM 2.0
-; --------------------------------------------------------------
-; Variables, structures and constants definitions
+; ==============================================================================
+; ------------------------------------------------------------------------------
+; Mega PCM 2.2
 ;
-; (c) 2023-2024, Vladikcomper
-; --------------------------------------------------------------
+; Variables, structures and constants definitions
+; ------------------------------------------------------------------------------
+; (c) 2023-2026, Vladikcomper
+; ------------------------------------------------------------------------------
 
 ; ------------------------
 ; Structures
@@ -65,7 +65,7 @@ FLAGS_SAMPLE:	equ	7		; bit 3 of priority, also indicates this slot is a playable
 
 
 ; NOTE: This variable is a part of self-modifying instruction in `SetBank:`
-CurrentBank:	equ	SetBank.sm1+1		; currently loaded bank
+CurrentBank:	equ	SetBank__#CanRunEI.sm1+1; currently loaded bank
 
 ; NOTE: This variable is a part of self-modifying instruction in `ProcessCommandInput:`
 CommandInput:	equ	ProcessCommandInput.sm1+1; command input byte (written by the M68K):
@@ -79,6 +79,7 @@ COMMAND_PAUSE:	equ	02h			; - 02h - PAUSE playback
 ; Main RAM variables
 ; ------------------------
 
+Stack_Boundary:		equ	1F60h
 Stack:			equ	1FC0h		; start of the stack
 WorkRAM:		equ	1FC0h		; driver's working memory
 
@@ -110,19 +111,14 @@ LOOP_DPCM_TURBO:	equ	28h		; - `DPCMTurboLoop` (see `loop-dpcm-turbo.asm`)
 LOOP_DPCM_HQ:		equ	30h		; - `DPCMHQLoop` (see `loop-dpcm.asm`)
 LOOP_DPCM_HQ_TURBO:	equ	38h		; - `DPCMHQTurboLoop` (see `loop-dpcm-turbo.asm`)
 LOOP_CALIBRATION:	equ	80h		; - `CalibrationLoop` (see `loop-calibration.asm`)
-LoopIdCopy:		ds	1		; id of previously active loop (saved by `PauseLoop` for instance)
 
+LoopIdCopy:		ds	1		; id of previously active loop (saved by `PauseLoop` for instance)
 StackCopy:		dw	1		; stores a copy of stack pointer
 VBlankRoutineCopy:	dw	1		; stores previous VBlank routine for nested loops
-
-VBlankActive:		ds	1		; set if inside VBlank
-CalibrationApplied:	ds	1		; set if callibration is applied for crappy emulators
+; FIXME: This can be overriden by `VBlankRoutineCopy` and `StackCopy`
 CalibrationScore_ROM:	dw	1		; ROM read count per frame reported by calibration loop
 CalibrationScore_RAM:	dw	1		; RAM read count per frame reported by calibration loop
-
-LastErrorCode:		ds	1	; last error code
-ERROR__BAD_SAMPLE_TYPE:	equ	01h
-ERROR__UNKNOWN_COMMAND:	equ	80h
+CalibrationApplied:	ds	1		; set if calibration is applied for crappy emulators
 
 			align	2
 WorkRAM_End:		equ	$

@@ -1,12 +1,12 @@
 
-; ==============================================================
-; --------------------------------------------------------------
-; Mega PCM 2.0
-; --------------------------------------------------------------
-; Pause loop program
+; ==============================================================================
+; ------------------------------------------------------------------------------
+; Mega PCM 2.2
 ;
-; (c) 2023-2024, Vladikcomper
-; --------------------------------------------------------------
+; Pause loop program
+; ------------------------------------------------------------------------------
+; (c) 2023-2026, Vladikcomper
+; ------------------------------------------------------------------------------
 
 PauseLoop:
 	di
@@ -20,24 +20,18 @@ PauseLoop:
 
 	; WARNING! Always backup all registers except for `af`!
 	push	hl
+	; FIXME: Push VBlank routine to stack?
 	ld	hl, (VBlankRoutine)
 	ld	(VBlankRoutineCopy), hl
 	ld	hl, PauseLoop_VBlank
 	ld	(VBlankRoutine), hl
 	pop	hl
 
-	; Wait for VBlank now
-	ei
+	jp	WaitVBlank_NR
 
-.waitVBlank:
-	; TODO: Break out of loop in case if VBlank is disabled for good
-	nop
-	nop
-	jr	.waitVBlank
-
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; Pause loop: VBlank phase
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
 PauseLoop_VBlank:
 	; WARNING! Reused code from `CalibrationLoop`
@@ -57,31 +51,17 @@ PauseLoop_VBlank:
 	ld	a, (CommandInput)			; 13	a = command
 	or	a					; 4	is command > 00h?
 	jr	z, .Unpause				; 7/12	if not, branch
-	jp	p, .ChkCommandOrSample_Command		;	if command = 01..7Fh, branch
-	call	ProcessCommandInput2.Sample
-	ld	a, COMMAND_PAUSE			;	restore paused state/command if sample wasn't accepted
-	ld	(CommandInput), a			;	(because `ProcessCommandInput` resets `(CommandInput)`)
+	call	m, ProcessCommandInput2.Sample		;	this may just return (with a=0 and command reset) if sample is lower priority ...
+	dec	a					; 	is command 01h (`COMMAND_STOP`)?
+	jp	z, StopSamplePlayback_NR		; 	if yes, stop playback
+	ld	a, COMMAND_PAUSE			;	otherwise command is 02h (`COMMAND_PAUSE`) or 03h..7Fh (unsupported) or ignored low-priority sample ...
+	ld	(CommandInput), a			;	... so we just fallback to `COMMAND_PAUSE`
 
 .Done:
 	ei						; 4	enable interrupts
 	ret						; 10	wait until next VBlank
 
-; --------------------------------------------------------------
-.ChkCommandOrSample_Command:
-	dec	a					; is command 01h (`COMMAND_STOP`)?
-	jp	z, StopSamplePlayback_NR		; if yes, branch
-	dec	a					; is command 02h (`COMMAND_PAUSE`)?
-	jr	z, .Done				; if yes, branch
-
-.UnkownCommand:
-	TraceException	"Uknown command"
-	ld	a, ERROR__UNKNOWN_COMMAND
-	ld	(LastErrorCode), a
-	xor	a
-	ld	(CommandInput), a			; reset command
-	jr	.Done
-
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 .Unpause:
 	push	hl
 	ld	hl, (VBlankRoutineCopy)			; restore previous VBlank routine

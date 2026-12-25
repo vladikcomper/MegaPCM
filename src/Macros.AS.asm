@@ -68,7 +68,7 @@ __LABEL__: label *
 
 	elseif SAMPLETYPE=TYPE_DPCM
 		if (SAMPLERATE+0)>TYPE_DPCM_MAX_RATE
-			!error "Invalid sample rate: SAMPLERATE. TYPE_DPCM only supports sample rates <= 20600 Hz"
+			!error "Invalid sample rate: SAMPLERATE. TYPE_DPCM only supports sample rates <= 25650 Hz"
 		endif
 		._pitch: set (SAMPLERATE+0)*256/TYPE_DPCM_BASE_RATE
 		dc.b	._desc									; $00	- type, flags, priority
@@ -78,7 +78,7 @@ __LABEL__: label *
 
 	elseif SAMPLETYPE=TYPE_DPCM_TURBO
 		if ((SAMPLERATE+0)<>TYPE_DPCM_TURBO_MAX_RATE)&((SAMPLERATE+0)<>0)
-			!error "Invalid sample rate: SAMPLERATE. TYPE_DPCM_TURBO only supports sample rate of 25800 Hz"
+			!error "Invalid sample rate: SAMPLERATE. TYPE_DPCM_TURBO only supports sample rate of 39200 Hz"
 		endif
 		dc.b	._desc									; $00	- type, flags, priority
 		dc.b	$FF										; $01	- pitch (ignored in Turbo mode)

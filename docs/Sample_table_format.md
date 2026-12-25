@@ -64,13 +64,13 @@ mySample:   dcSample TYPE_PCM, MySampleName, 22050, FLAGS_LOOP|FLAGS_SFX|PRIO_HI
     - `TYPE_PCM` - .WAV/.RAW files;
     - `TYPE_PCM_TURBO` - .WAV/.RAW files at 32000 Hz;
     - `TYPE_DPCM` - DPCM-HQ or raw DPCM files;
-    - `TYPE_DPCM_TURBO` - DPCM-HQ or raw DPCM files at 25800 Hz _(since Mega PCM 2.1)_;
+    - `TYPE_DPCM_TURBO` - DPCM-HQ or raw DPCM files at 39200 Hz;
 - `<Name>` - sample pointer/name, the one you specify for the `indac` macro, so sample table can reference it;
 - `<SampleRateHz>` (optional for .WAV and .DPCMQ files) - sample rate in Hz, supported rates are:
     - For `TYPE_PCM`: 100 .. 25100 Hz;
     - For `TYPE_PCM_TURBO`: 32000 Hz fixed;
-    - For `TYPE_DPCM`: 100 ... 20600 Hz;
-    - For `TYPE_DPCM_TURBO`: 25800 Hz fixed _(since Mega PCM 2.1)_;
+    - For `TYPE_DPCM`: 100 ... 25600 Hz;
+    - For `TYPE_DPCM_TURBO`: 39200 Hz fixed;
     - If set to `0` or not specified, Mega PCM attempts to auto-detect sample rate from file header (**WARNING!** This only works for .WAV and .DPCMQ files);
 - `<Flags>` (optional) - can specify playback/priority flags or their combinations:
     - Playback flags:

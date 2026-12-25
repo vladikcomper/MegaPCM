@@ -8,7 +8,7 @@ Demo:
 	jsr		MegaPCM_LoadSampleTable
 
 	Console.SetXY #1, #1
-	Console.WriteLine "%<pal1>Mega PCM 2.1 Sample Panning Demo%<endl>%<endl>%<pal0>"
+	Console.WriteLine "%<pal1>Mega PCM 2.2 Sample Panning Demo%<endl>%<endl>%<pal0>"
 	Console.Sleep #60							; sleep 1 second
 
 	Console.WriteLine "Normal: Snare (RIGHT)"

@@ -8,7 +8,7 @@ Demo:
 	jsr		MegaPCM_LoadSampleTable
 
 	Console.SetXY #1, #1
-	Console.WriteLine "%<pal1>Mega PCM 2.1 Sample Pitch Demo%<endl>%<endl>%<pal0>"
+	Console.WriteLine "%<pal1>Mega PCM 2.2 Sample Pitch Demo%<endl>%<endl>%<pal0>"
 	Console.Sleep #30
 
 	MPCM_play #bgm.id
@@ -41,11 +41,9 @@ Demo:
 
 SampleTable:
 		;			type			pointer		Hz		flags
-voice:	dcSample	TYPE_PCM_TURBO,	Voice,		32000, 	FLAGS_SFX
 bgm:	dcSample	TYPE_DPCM,		TestBGM,	20600,	FLAGS_LOOP
 		dc.w	-1	; end marker
 
 ; ------------------------------------------------------------------------------
 
-	incdac	Voice, "common/voice.wav"
 	incdac	TestBGM, "common/bgm3.dpcmq"

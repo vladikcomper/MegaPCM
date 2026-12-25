@@ -1,212 +1,202 @@
 
-; ==============================================================
-; --------------------------------------------------------------
-; Mega PCM 2.1
-; --------------------------------------------------------------
-; DPCM loop module
+; ==============================================================================
+; ------------------------------------------------------------------------------
+; Mega PCM 2.2
 ;
+; DPCM loop module
+; ------------------------------------------------------------------------------
 ; (c) 2023-2026, Vladikcomper
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; Loop initialization
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; INPUT:
 ;	ix	Pointer to `sSample` structure
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
 DPCMLoop:	; Classic DPCM
 	di
-
 	TraceMsg "Entering DPCMLoop"
 
 	ld	a, LOOP_DPCM
-	ld	(LoopId), a
-
-	; Setup VInt ...
 	ld	hl, DPCMLoop_VBlank
-	ld	(VBlankRoutine), hl
+	call	SetupDPCMLoop
 
-	call	LoadActiveSampleData_DI		; `ActiveSample` is initialized with data from `ix`
+	jr	DPCMLoop_Cont
 
-	; Load DPCM delta table #0
-	ld	hl, DPCM_DeltaTable_0
-	call	LoadDPCMTable2_DI		; NOTE: This trashes *all* registers, so we have to do it after `LoadActiveSampleData_DI`
-
-	jp	DPCMLoop_Reload
-
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 DPCMHQLoop:	; DPCM-HQ
 	di
-
 	TraceMsg "Entering DPCMHQLoop"
 
 	ld	a, LOOP_DPCM_HQ
-	ld	(LoopId), a
-
-	; Setup VInt ...
 	ld	hl, DPCMLoop_VBlank
-	ld	(VBlankRoutine), hl
+	call	SetupDPCMHQLoop
+	; fallthrough
 
-	call	LoadActiveSampleData_DI		; `ActiveSample` is initialized with data from `ix`
+; ------------------------------------------------------------------------------
+DPCMLoop_Cont:
+	ld	ix, ActiveSample
+
+DPCMLoop_Reload_DI:
+	; Init playback registers ...
+	DPCM_Init_DI	SampleBuffer, DPCMTables
+
+	; Init read ahead registers ...
+	ld	de, SampleBuffer
+
+	ld	hl, (ActiveSample+sActiveSample.startOffset)	; 16
+	ld	bc, (ActiveSample+sActiveSample.startLength)	; 20
 
 	; Set initial ROM bank ...
 	ld	a, (ActiveSample+sActiveSample.startBank)
-	rst	SetBank
-
-	; Load DPCM delta table based on last byte from the header (read back to header)
-	ld	hl, (ActiveSample+sActiveSample.startOffset)
-	dec	l				; move back to read last byte of the header (we're sure this won't cross the bank boundary or even 256-byte boundary)
-	ld	a, (hl)				; a = Delta table index * 10h
-	call	LoadDPCMTable_DI		; NOTE: This trashes *all* registers, so we have to do it after `LoadActiveSampleData_DI`
-
-	jp	DPCMLoop_Cont			; skip over `DPCMLoop_Reload` because we've already set the bank
-
-; --------------------------------------------------------------
-DPCMLoop_Reload:
-	; Set initial ROM bank ...
-	ld	a, (ActiveSample+sActiveSample.startBank)
-	rst	SetBank
-
+	rst	SetBank__#CanRunEI
 	di
 
-DPCMLoop_Cont:
-	; Init read ahead registers ...
-	ld	bc, SampleBuffer
-	ld	h, DPCMTables>>8
-	ld	de, (ActiveSample+sActiveSample.startOffset)
-	ld	ix, (ActiveSample+sActiveSample.startLength)
-	; TODO: Do this in `LoadActiveSampleData_DI` (create DPCM-specific version)
-	; or in `MegaPCM_LoadSampleTable` on 68k side.
-	dec	ix				; ix = Remaining length in ROM bank - 1
-	inc	ixl				; ixl = Remaining length in ROM bank - 1 (LOW) + 1
+	; Initial buffer fill
+	ldi								; 16+3.3*
+	ld	d, SampleBuffer>>8					; 7	fix `d` in case of carry from `e`
+	DPCM_InitDecoder_DI						; 50
+	jp	po, DPCMLoop_ReadAheadExhausted2_DI			; 10	if bc == 0, branch
 
-	; Init playback registers ...
-	Playback_Init_DI	SampleBuffer
+	jr	DPCMLoop_NormalPhase.MainLoop_DI			; 12
 
-	ei
-	dec	c
-	ld	a, 80h				; set initial sample to zero (80h)
-	ld	(bc), a				; ''
-
-
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; DPCM: Main playback loop (readahead & playback)
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; Registers:
-;	bc 	= Sample buffer pos (read-ahead)
-;	de	= ROM pos
-;	hl	= DPCM decode table pointer
-;	ixl	= Remaining length in ROM bank - 1 (LOW) + 1
-;	ixh	= Remaining length in ROM bank - 1 (HIGH)
-; --------------------------------------------------------------
-
-DPCMLoop_NormalPhase_NoCycleStealing:
-	nop					; +4*	used as entry point to the loop for poor emulators
-						;	... that don't emulate cycle-stealing
+;	bc	= Remaining length in ROM bank
+;	de 	= Sample buffer pos (read-ahead)
+;	hl	= ROM pos
+; ------------------------------------------------------------------------------
 
 DPCMLoop_NormalPhase:
-	; Handle "read-ahead" buffer
-	ld	a, (de)				; 7+3.3*
-	inc	de				; 6	increment ROM pointer
-	ld	l, a				; 4	l = 2 DPCM samples (nibbles)
-	ld	a, (bc)				; 7	a = previous sample
-	inc	c				; 4	increment buffer pointer
-	add	a, (hl)				; 7	a = first sample (decoded)
-	inc	h				; 4	select DPCM table for the second nibble
-	di					; 4	-- don't move this too far away from `ei` below
-	ld	(bc), a				; 7	store first sample
-	inc	c				; 4	increment buffer pointer
-	add	a, (hl)				; 7	a = second sample (decoded)
-	dec	h				; 4	reset DPCM table to the first nibble (for next iteration)
-	ld	(bc), a				; 7	store second sample
-	dec	ixl				; 8	decrement sample length
-	jr	z, .ChkReadAheadExhausted_DI	; 7/12	if borrow from a high byte, branch
-	; Total cycles: 87
 
-	; Handle playback
-.Playback_DI:
-	Playback_Run_DI2					; 60-61	playback a buffered sample
-	ei							; 4	we only allow interrupts before buffering samples
-	; NOTE: "sample buffer pos" (`bc`) always lags 1 sample behind
-	; as an optimization (because DPCM decoder re-fetches last sample),
-	; so `ChkReadaheadOk` check thinks read ahead buffer is full
-	; 1 sample early, but this isn't a big deal for us, since buffer
-	; is 256 samples large anyways.
-	Playback_ChkReadaheadOk	c, b, DPCMLoop_NormalPhase	; 18
-	; Total cycles: 82-83
+.ReadAheadFull_OnNibble1_DI:
+	; FIXME: Readjust cycle wasters
 
-	; Total "DPCMLoop_NormalPhase" cycles: ~169-170 + 3.3*
+	; Waste 26 cycles
+	ret	nc							; 5	NOTE: Carry=1
+	ret	nc							; 5
+	ei								; 4
+	nop								; 4
+	nop								; 4
+	di								; 4
+
+	call	DPCMLoop_RunNibble1UntilPitched				; 17+95
+
+	; Waste 52 cycles
+	ei								; 4
+	push	hl							; 10
+	add	hl, hl							; 11
+	pop	hl							; 11
+	di								; 4
+	jr	.Nibble0_DI						; 12
+
+; ------------------------------------------------------------------------------
+.keptNibble1_EXX_DI:
+	; WARNING! Should've wasted more cycles?
+	ld	a, l							; 4
+	exx								; 4
+	DPCM_ChkReadahead e, d						; 8
+	ld	a, iyh							; 8
+	nop								; 4
+	nop								; 4
+	jp	nc, .FetchAndNibble1_DI					; 10
+	jr	.ReadAheadFull_OnNibble1_DI				; 12
+
+; ------------------------------------------------------------------------------
+.keptNibble0_EXX_DI:
+	ld	iyh, a							; 8
+	ld	a, e							; 4
+	exx								; 4
+	DPCM_ChkReadahead e, d						; 8
+	jp	c, .ReadAheadFull_OnNibble0_DI				; 10
+
+.MainLoop_DI_NoCycleStealing:	; NOTE: Should've wasted 1 less cycle
+	nop								; 4
+	nop								; 4
+	; fallthrough
+
+; ------------------------------------------------------------------------------
+.MainLoop_DI:
+	; Handle "read-ahead" buffer (part 1)
+	ei								; 4	enable interrupts
+	ldi								; 16+3.3*
+	ld	d, SampleBuffer>>8					; 7	fix `d` in case of carry from `e`
+	di								; 4
+	jp	po, DPCMLoop_ReadAheadExhausted2_DI			; 10	if bc == 0, branch (FIXME: This should waste more cycles than the branch below)
+
+	; Play Nibble 0 from `SampleBuffer`, decode Nibble 1 next
+.Nibble0_DI:
+	DPCM_Run_Nibble0_DI .keptNibble0_EXX_DI				; 85/52
+
+	; Handle "read-ahead" buffer (part 2)
+	; WARNING! Cannot touch register A here!
+.FetchAndNibble1_DI:
+	ei								; 4	enable interrupts to catch interrupts (duh)
+	ldi								; 16+3.3*
+	ld	d, SampleBuffer>>8					; 7	fix `d` in case of carry from `e` (thi)
+	di								; 4
+	jp	po, DPCMLoop_ReadAheadExhausted_DI			; 10	if bc == 0, branch
+
+	; Play Nibble 1 from `SampleBuffer`, decode Nibble 0 next
+.Nibble1_DI:
+	DPCM_Run_Nibble1_DI .keptNibble1_EXX_DI				; 86/52
+	DPCM_ChkReadahead e, d						; 8
+.sm1:	jp	nc, .MainLoop_DI					; 10	NOTE: Self-modifying code, jump location can be altered by calibration
+
+	; Total "DPCMLoop_NormalPhase" cycles: ~271 + 7* (per 2 samples) = 139 (per sample)
 	; *) additional cycles lost due to M68K bus access on average
+ 
+; ------------------------------------------------------------------------------
+.ReadAheadFull_OnNibble0_DI:
+	; Waste 36 cycles
+	push	hl							; 10
+	ei								; 4
+	ld	h, 0							; 7
+	pop	hl							; 11
+	di								; 4
 
-; --------------------------------------------------------------
-.ReadAheadFull:
-	; Waste 87 + 3* cycles (we cannot handle "read-ahead" now)
-	push	af						; 11
-	pop	af						; 10
-	push	af						; 11
-	pop	af						; 10
-	push	hl						; 11
-	add	hl, bc						; 11
-	pop	hl						; 10
-	di							; 4
-	jr	.Playback_DI					; 12
+	call	DPCMLoop_RunNibble0UntilPitched				; 17+95
 
-; --------------------------------------------------------------
-.ChkReadAheadExhausted_DI:
-	dec	ixh				; 8	decrement high byte of length
-	jp	p, .Playback_DI			; 10	if no borrow, back to playback
+	; Waste 34 cycles
+	; FIXME: Assert Carry=1
+	nop								; 4
+	ei								; 4
+	ret	nc							; 5	NOTE: Carry=1
+	ret	nc							; 5	NOTE: Carry=1
+	di								; 4
+	jr	.Nibble1_DI						; 12
 
-.ReadAheadExhausted_DI:
+; ------------------------------------------------------------------------------
+; DPCM: Read ahead exhausted handler
+; ------------------------------------------------------------------------------
+
+DPCMLoop_ReadAheadExhausted_DI:
+	; WARNING! Cannot touch register A here!
+	call	DPCMLoop_RunNibble1UntilPitched				; 17+110
+
+DPCMLoop_ReadAheadExhausted2_DI:
 	; NOTE: Enabling interrupts so we don't miss VBlank if it fires.
 	; Initial VBlank trigger lasts ~171 cycles, so we shouldn't disable
 	; interrupts for longer than that. Missing VBlank may mess up
 	; "DMA protection" (avoiding ROM access during VBlank)
-	ei							; 4
+	ei
 
 	; Are we done playing?
-	ld	a, (CurrentBank)				; 13
-	ld	hl, ActiveSample+sActiveSample.endBank		; 10
-	cp	(hl)						; 7	current bank is the last one?
-	jr	nz, DPCMLoop_NormalPhase_LoadNextBank		; 7/12	if not, branch
+	ld	a, (CurrentBank)
+	cp	(ix+sActiveSample.endBank)			; current bank is the last one?
+	jr	nz, DPCMLoop_LoadNextBank			; if not, branch
 
-	; TODO: Make sure we waste as many cycles as half of the drain iteration
+	ld	h, 0						; destroy ROM pointer, that's how we know we're in Drain phase
+	di
 
-; --------------------------------------------------------------
-; DPCM: Draining loop (playback only)
-; --------------------------------------------------------------
-
-DPCMLoop_DrainPhase:
-	; Handle playback in draining mode
-	di							; 4
-	; NOTE: We correct "sample buffer pos" pointer here (`bc`)
-	; As an optimization, in the normal phase loop (`DPCMLoop_NormalPhase`)
-	; "sample buffer pos" points to the start of the last sample, not the
-	; next sample to write (because DPCM decoder needs to re-fetch it)
-	; Why can't we do this correction permanently when reaching drain phase?
-	; Because VBlank also does the same correction and applying it twice
-	; may break it.
-	inc	c						; 4	correct `bc` pointer
-	Playback_Run_Draining	c, .Drained_EXX_DI		; 71-72
-	dec	c						; 4	undo `bc` pointer correction
-	ei							; 4
-
-	; Waste 82 + 3* cycles
-	push	af						; 11
-	pop	af						; 10
-	push	af						; 11
-	pop	af						; 10
-	push	hl						; 11
-	ld	hl, 0						; 10
-	pop	hl						; 10
-	jr	DPCMLoop_DrainPhase				; 12
-	; Total "DPCMLoop_DrainPhase" cycles: ~169-170 + 3*
-	; *) additional cycles lost due to M68K bus access on average
-
-
-; --------------------------------------------------------------
-.Drained_EXX_DI:
-	exx
+.drainLoop:
+	ld	b, 0						; samples = 256 (nibbles)
+	call	DPCMLoop_DrainLoop				; enter drain phase until drained
+	jr	nc, .drainLoop
 
 	; NOTE: Enabling interrupts so we don't miss VBlank if it fires.
 	; Initial VBlank trigger lasts ~171 cycles, so we shouldn't disable
@@ -214,116 +204,278 @@ DPCMLoop_DrainPhase:
 	; "DMA protection" (avoiding ROM access during VBlank)
 	ei
 
-	ld	a, (ActiveSample+sActiveSample.flags)	; a = flags
-	and	1<<FLAGS_LOOP				; is sample set to loop?
-	jp	nz, DPCMLoop_Reload			; re-enter playback loop
+	; Are we looping?
+	bit	FLAGS_LOOP, (ix+sActiveSample.flags)		; is sample set to loop?
+	ret	z						; if not, return
+	; NOTE: `WaitVBlankEnd` auto-disables interrupts after execution
+	; WARNING! If we've just returned from VBlank drained, this skips one extra frame!
+	call	WaitVBlankEnd					; we must wait until start of next frame
+	jp	DPCMLoop_Reload_DI				; re-enter playback loop
 
-	; Return from the playback loop
-	ret
+; ------------------------------------------------------------------------------
+; DPCM: Draining loop (playback only)
+; ------------------------------------------------------------------------------
 
-; --------------------------------------------------------------
-DPCMLoop_NormalPhase_LoadNextBank:
+DPCMLoop_DrainLoop:
+	TraceMsg "Enter DrainLoop"
+	exx
+	ld	a, h						; HL points inside sample buffer after Nibble 0
+	cp	SampleBuffer>>8					; are we in-between Nibble 0 and 1?
+	exx
+	ld	a, iyh						; setup pitch
+	jr	z, .Nibble1					; if yes, branch
+	jr	.Nibble0					; ###
+
+; ------------------------------------------------------------------------------
+.Nibble0_Preamble:
+	djnz	.Nibble0					; 13
+	xor	a						; 4	Carry = 0
+	ret							; 10
+
+.Nibble0:
+	DPCM_Run_Draining2_Nibble0 e, .Drained_EXX, .keptNibble0_EXX	; 97/71/28
+
+	; Waste 32 cycles
+	; WARNING! Cannot touch register A here!
+	inc	hl						; 6
+	dec	hl						; 6
+	ei							; 4
+	inc	hl						; 6
+	dec	hl						; 6
+	di							; 4
+
+.Nibble1_Preamble:
+	djnz	.Nibble1					; 13
+	ld	iyh, a						; 8	save pitch
+	xor	a						; 4	Carry = 0
+	ret							; 10
+
+.Nibble1:
+	DPCM_Run_Draining_Nibble1 .keptNibble1_EXX		; 93/52
+
+	; Waste 29 cycles
+	; FIXME: Assert Carry=1
+	ret	nc						; 5	NOTE: Carry=1
+	ei							; 4
+	nop							; 4
+	di							; 4
+	jr	.Nibble0_Preamble				; 12
+
+; ------------------------------------------------------------------------------
+.Drained_EXX:
+	exx							; 4
+	scf							; 4	Carry = 1
+	ret							; 10
+
+; ------------------------------------------------------------------------------
+.keptNibble0_EXX:
+	; Waste ?? cycles
+	ld	iyh, a						; 8	update pitch value
+	exx							; 4
+	ret	c						; 5	NOTE: Carry=0
+	ret	c						; 5	NOTE: Carry=0
+	ei							; 4
+	ret	c						; 5	NOTE: Carry=0
+	nop							; 4
+	nop							; 4
+	di							; 4
+	jr	.Nibble0_Preamble				; 12
+
+; ------------------------------------------------------------------------------
+.keptNibble1_EXX:
+	; Waste 74 cycles
+	ld	a, iyh						; 8	reload pitch
+	exx							; 4
+	waste21Cycles						; 21
+	ei							; 4
+	waste21Cycles						; 21
+	di							; 4
+	jr	.Nibble1_Preamble				; 12
+
+; ------------------------------------------------------------------------------
+; DPCM: Loads next bank
+; ------------------------------------------------------------------------------
+
+DPCMLoop_LoadNextBank:
 	; Prepare next bank id
 	inc	a
 
 	; Setup sample source and length
-	ld	de, ROMWindow			; de = 8000h (alt: ld b, ROMWindow<<8)
-	ld	ix, 7F00h			; ix = 7F00h (7Fh+0, 0FFh+1)
-	cp	(hl)				; current bank is the last one?
+	ld	hl, ROMWindow			; hl = 8000h (alt: ld h, ROMWindow<<8)
+	ld	b, h				; bc = 8000h (alt: ld b, 80h)
+	cp	(ix+sActiveSample.endBank)	; current bank is the last one?
 	jr	nz, .length_ok			; if not, branch
-	ld	ix, (ActiveSample+sActiveSample.endLength)
-	dec	ix				; ix = Remaining length in ROM bank - 1
-	inc	ixl				; ixl = Remaining length in ROM bank - 1 (LOW) + 1
+	ld	bc, (ActiveSample+sActiveSample.endLength)
 .length_ok:
-	ld	h, DPCMTables>>8
 
 	; Switch to the next ROM bank
-	rst	SetBank2
+	rst	SetBank2__#RunsEI
 
 	; Jump back to playback loop where we left off...
+	; TODO: Make sure lack of "readahead buffer full" check won't cause issues
 	di
-	jp	DPCMLoop_NormalPhase.Playback_DI
+	jp	DPCMLoop_NormalPhase.MainLoop_DI
 
-; --------------------------------------------------------------
-; DPCM: Apply calibration for inaccurate emulators
-; --------------------------------------------------------------
-; NOTE: This is when finishing `CalibrationLoop`, only if
-; calibration is required. Calibration cannot be reverted.
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
+; Routines to keep playing Nibble 0 / Nible 1 until pitch step works
+; ------------------------------------------------------------------------------
 
-DPCMLoop_ApplyCalibration:
-	ld	hl, DPCMLoop_NormalPhase.chkReadahead_sm1+1
-	ld	(hl), DPCMLoop_NormalPhase_NoCycleStealing&0FFh
-	inc	hl
-	ld	(hl), DPCMLoop_NormalPhase_NoCycleStealing>>8
-	ret
+DPCMLoop_RunNibble0UntilPitched_KeepNibble_EXX:
+	; Waste 87 cycles
+	ld	iyh, a						; 8
+	exx							; 4
+	waste21Cycles						; 21
+	waste21Cycles						; 21
+	ei							; 4
+	waste21Cycles						; 21	
+	di							; 4
+	nop							; 4
+	; fallthrough
 
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
+DPCMLoop_RunNibble0UntilPitched:
+	; WARNING! Never enter when drained!
+	DPCM_Run_Draining_Nibble0 DPCMLoop_RunNibble0UntilPitched_KeepNibble_EXX ; 78/52
+	ret							; 10
+	; Cycles: 88
+
+; ------------------------------------------------------------------------------
+DPCMLoop_RunNibble1UntilPitched_KeepNibble_EXX:
+	; Waste 87 cycles
+	ld	a, iyh						; 8
+	exx							; 4
+	waste21Cycles						; 21
+	waste21Cycles						; 21
+	ei							; 4
+	waste21Cycles						; 21
+	di							; 4
+	nop							; 4
+	; fallthrough
+
+; ------------------------------------------------------------------------------
+DPCMLoop_RunNibble1UntilPitched:
+	; WARNING! Cannot touch register A here!
+	DPCM_Run_Draining_Nibble1 DPCMLoop_RunNibble1UntilPitched_KeepNibble_EXX ; 93/52
+	ret							; 10
+	; Cycles: 103
+
+; ------------------------------------------------------------------------------
 ; DPCM: VBlank loop (playback only)
-; --------------------------------------------------------------
+; ------------------------------------------------------------------------------
 
-DPCMLoop_VBlank_Loop_DrainDoneSync_EXX:
-	; Waste 48 cycles
-	exx						; 4
-	nop						; 4
-	inc	bc					; 6
-	dec	bc					; 6
-	inc	bc					; 6
-	dec	bc					; 6
-	nop						; 4
-	jr	DPCMLoop_VBlankPhase_Sync		; 12
-
-; --------------------------------------------------------------
 DPCMLoop_VBlank:
 	push	af
+
+	; Check whether interrupt occured in-between playing Nibble 0 and 1
+	exx
+	ld	a, h						; HL points inside sample buffer after Nibble 0
+	cp	SampleBuffer>>8					; are we in-between Nibble 0 and 1?
+	exx
+	jr	z, DPCMLoop_VBlankPhase_EnterAfterNibble0	; if yes, branch
+	; fallthrough
+
+; ------------------------------------------------------------------------------
+DPCMLoop_VBlankPhase_EnterNormal:
 	push	bc
-	inc	c					; correct "read ahead" pointer (see comment on previous `inc c` instruction)
 
-	; NOTE: VBlank takes ~8653 cycles on NTSC or up to ~20008 on PAL (V28 mode).
-	; This means in worst-case scenario, we must play 116 samples to survive VBlank.
-	ld	b, 116-2
+	; Run drain phase ...
+	ld	b, 143						; b = number of samples to output
+	call	DPCMLoop_DrainLoop.Nibble0
+	jr	c, .Drained					; if drained, branch
 
-; --------------------------------------------------------------
-DPCMLoop_VBlankPhase:
-	; Handle sample playback in draining mode
-	Playback_Run_Draining	c, DPCMLoop_VBlank_Loop_DrainDoneSync_EXX	; 71-72/24	playback one sample
+	call	DPCMLoop_VBlankPhase_LastIteration
 
-DPCMLoop_VBlankPhase_Sync:
-	; Slightly late, but report we're in VBlank
-	ld	a, 0FFh					; 7
-	ld	(VBlankActive), a			; 13
+	; We must stop phase at the same nibble as when entering VBlank phase
+	exx
+	ld	a, h						; HL points inside sample buffer after Nibble 0
+	cp	SampleBuffer>>8					; are we in-between Nibble 0 and 1?
+	exx
+	jr	nz, .ExitVBlankPhase
 
-	; Waste 78 + 3* cycles
-	push	bc					; 11
-	pop	bc					; 10
-	push	hl					; 11
-	add	hl, hl					; 11
-	add	hl, hl					; 11
-	pop	hl					; 10
-	nop						; 4
-	djnz	DPCMLoop_VBlankPhase			; 13/8
-	; Total "DPCMLoop_VBlankPhase" cycles: 169-170 + 3*
-	; *) emulated lost cycles on M68K bus access on average
+	; NOTE: Must've read from ROM here, but luckily we can survive even pitch 1, which skips 256 samples
+	ld	a, iyh						; load pitch
+	call	DPCMLoop_RunNibble1UntilPitched
 
-; --------------------------------------------------------------
+.ExitVBlankPhase:
+	pop	bc
+
+.ExitVBlankPhase2:
+	pop	af
+	ei
+	ret
+
+; ------------------------------------------------------------------------------
+.Drained:
+	; FIXME: Waste cycles so last iteration happens at consistent timing
+	; FIXME: Assert that we must not drain during Normal phase as it's buggy
+	call	DPCMLoop_VBlankPhase_LastIteration
+	pop	bc
+	ld	b, 1						; force drain phase to halt immediately after leaving VBlank
+	jr	.ExitVBlankPhase2
+
+; ------------------------------------------------------------------------------
+DPCMLoop_VBlankPhase_EnterAfterNibble0:
+	; Register A contains pitch in-between nibble 0 and 1
+	pop	af
+	ld	iyh, a
+	push	af
+
+	push	bc
+	ld	b, 143
+
+	call	DPCMLoop_DrainLoop.Nibble1
+	jr	c, .Drained
+
+	call	DPCMLoop_VBlankPhase_LastIteration
+
+	; We must stop phase at the same nibble as when entering VBlank phase
+	exx
+	ld	a, h						; HL points inside sample buffer after Nibble 0
+	cp	SampleBuffer>>8					; are we in-between Nibble 0 and 1?
+	exx
+	jr	z, .ExitVBlankPhase				; if yes, branch
+
+	; NOTE: Must've read from ROM here, but luckily we can survive even pitch 1, which skips 256 samples
+	call	DPCMLoop_RunNibble0UntilPitched
+	ld	iyh, a						; store pitch
+
+.ExitVBlankPhase:
+	pop	bc
+
+.ExitVBlankPhase2:
+	pop	af
+	; WARNING! Must update register A because pitch was refreshed!
+	ld	a, iyh
+	ei
+	ret
+
+.Drained:
+	; FIXME: Waste cycles so last iteration happens at consistent timing
+	; FIXME: Assert that we must not drain during Normal phase as it's buggy
+	call	DPCMLoop_VBlankPhase_LastIteration
+	pop	bc
+	ld	b, 1						; force drain phase to halt immediately after leaving VBlank
+	jr	.ExitVBlankPhase2
+
+; ------------------------------------------------------------------------------
 DPCMLoop_VBlankPhase_LastIteration:
-	; Handle sample playback and reload volume
-	Playback_Run_Draining_NoSync	c		; 71-72/28
-	exx						; 4
-	Playback_LoadVolume_EXX				; 45
-	exx						; 4
-	Playback_LoadPitch				; 21	reload pitch
+	exx
+	; NOTE: We must save register `c` because it contains last sample
+	ld	iyl, c						; 8	reloaded by `DPCM_LoadPitch` anyways
+	DPCM_LoadVolume_EXX
+	ld	c, iyl						; 8
+	exx
 
-	rst	ProcessCommandInput			; 11+22	returns a=0 once driver input is processed
+	; NOTE: If pitch is 0, we won't proceed until it's updated, so we're skipping a frame.
+	; Due to implementation details, zero pitch breaks VBlank phase.
+.pitch_loop:
+	DPCM_LoadPitch						; 21	a, iyh = pitch
+	or	a						; 4	is pitch 0?
+	jr	nz, .pitch_ok					; 12/7	if yes, branch
+	push	hl
+	call	WaitVBlankEnd
+	pop	hl
+	jr	.pitch_loop
 
-	; Handle sample playback one last time
-	Playback_Run_Draining_NoSync	c		; 71-72/28
-
-	; Report we're out of VBlank
-	xor	a
-	ld	(VBlankActive), a			; 13
-
-	pop	bc					; 10	also undoes "read ahead" pointer correction
-	pop	af					; 10
-	ei						; 4
-	ret						; 10
+.pitch_ok:
+	jp	ProcessCommandInput

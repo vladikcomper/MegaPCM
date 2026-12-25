@@ -35,7 +35,7 @@ SampleTable_End:	; this label exists solely to track number of samples
 ; ------------------------------------------------------------------------------
 CStr_UIBase:
 	dc.b	pal1
-	dc.b	'Mega PCM 2.1 - DMA Test', endl
+	dc.b	'Mega PCM 2.2 - DMA Test', endl
 	dc.b	'(c) 2024-2026, Vladikcomper', endl, endl, endl
 	dc.b	pal1
 	dc.b	'Sample Info:', endl, endl, pal2
@@ -129,6 +129,12 @@ EmulateDMA:
 	bne.s	@dma_ok
 	MPCM_stopZ80								; some emulators don't stop Z80 on ROM access during DMA
 @dma_ok:
+	; NOTE: Some MegaPCM loops (most notably DPCM loop) may delay VBlank by around 140 Z80 cycles
+	; and since M68K is fast, we may start DMA emulation too early in this demo!
+	; So let's just simulate a bit of pre-DMA delay which typically happens in a real game:
+	moveq	#15, d0
+	dbf		d0, *							; waste >150 cycles to simulate pre-DMA workload
+
 	lea		VDP_Ctrl, a0
 	lea		VDP_Data-VDP_Ctrl(a0), a1
 	move.w	#$8134, (a0)				; VDP => disable display
@@ -191,22 +197,22 @@ PlayAndRenderCurrentSampleInfo:
 
 ; ------------------------------------------------------------------------------
 VBlankSamplesLocation:
-	dc.w	0								; $00 - TYPE_NONE
-	dc.w	Z_MPCM_PCMLoop_VBlank+3			; $02 - TYPE_PCM
-	dc.w	Z_MPCM_PCMTurboLoop_VBlank+3	; $04 - TYPE_PCM_TURBO
-	dc.w	Z_MPCM_DPCMLoop_VBlank+4		; $06 - TYPE_DPCM
-	dc.w	Z_MPCM_DPCMTurboLoop_VBlank+4	; $08 - TYPE_DPCM_TURBO
-	dc.w	0								; $0A - <invalid>
-	dc.w	0								; $0C - <invalid>
-	dc.w	0								; $0E - <invalid>
+	dc.w	0											; $00 - TYPE_NONE
+	dc.w	Z_MPCM_PCMLoop_VBlank+3						; $02 - TYPE_PCM
+	dc.w	Z_MPCM_PCMTurboLoop_VBlank+3				; $04 - TYPE_PCM_TURBO
+	dc.w	Z_MPCM_DPCMLoop_VBlankPhase_EnterNormal+4	; $06 - TYPE_DPCM (WARNING! Incomplete!)
+	dc.w	Z_MPCM_DPCMTurboLoop_VBlank+4				; $08 - TYPE_DPCM_TURBO
+	dc.w	0											; $0A - <invalid>
+	dc.w	0											; $0C - <invalid>
+	dc.w	0											; $0E - <invalid>
 
 ; ------------------------------------------------------------------------------
 GetSampleRate:
-	moveq	#%1110, d0
-	and.b	(a0), d0
-	move.w	@BaseSampleRate(pc,d0), d0
-	bgt.s	@CalcRate					; branch if not zero and positive
-	neg.w	d0
+	moveq	#%1110, d1
+	and.b	(a0), d1
+	move.w	@BaseSampleRate(pc,d1), d0
+	and.w	#%0010, d1
+	bne.s	@CalcRate						; if d1 = $02 (TYPE_PCM), $06 (TYPE_DPCM), $0A, $0E, branch
 	rts
 
 @CalcRate:
@@ -219,14 +225,14 @@ GetSampleRate:
 
 ; ------------------------------------------------------------------------------
 @BaseSampleRate:	; negative values indicate fixed rate
-	dc.w	 0								; $00 - TYPE_NONE
-	dc.w	 TYPE_PCM_BASE_RATE				; $02 - TYPE_PCM
-	dc.w	-TYPE_PCM_TURBO_MAX_RATE		; $04 - TYPE_PCM_TURBO
-	dc.w	 TYPE_DPCM_BASE_RATE			; $06 - TYPE_DPCM
-	dc.w	-TYPE_DPCM_TURBO_MAX_RATE		; $08 - TYPE_DPCM_TURBO
-	dc.w	 0								; $0A - <invalid>
-	dc.w	 0								; $0C - <invalid>
-	dc.w	 0								; $0E - <invalid>
+	dc.w	0								; $00 - TYPE_NONE
+	dc.w	TYPE_PCM_BASE_RATE				; $02 - TYPE_PCM
+	dc.w	TYPE_PCM_TURBO_MAX_RATE			; $04 - TYPE_PCM_TURBO
+	dc.w	TYPE_DPCM_BASE_RATE				; $06 - TYPE_DPCM
+	dc.w	TYPE_DPCM_TURBO_MAX_RATE		; $08 - TYPE_DPCM_TURBO
+	dc.w	0								; $0A - <invalid>
+	dc.w	0								; $0C - <invalid>
+	dc.w	0								; $0E - <invalid>
 
 ; ------------------------------------------------------------------------------
 InputConfig:
@@ -307,14 +313,14 @@ InputConfig:
 @DMAProtectionOff:
 	sf.b	DMA_Protection
 	MPCM_stopZ80
-	move.b	#$C9, MPCM_Z80_RAM+Z_MPCM_VBlank		; `RET`
+	move.b	#$C9, MPCM_Z80_RAM+Z_MPCM_VBlank___NoEXX		; `RET`
 	MPCM_startZ80
 	rts
 ; ------------------------------------------------------------------------------
 @DMAProtectionOn:
 	st.b	DMA_Protection
 	MPCM_stopZ80
-	move.b	#$C3, MPCM_Z80_RAM+Z_MPCM_VBlank		; `JP (nnn)`
+	move.b	#$C3, MPCM_Z80_RAM+Z_MPCM_VBlank___NoEXX		; `JP (nnn)`
 	MPCM_startZ80
 	rts
 ; ------------------------------------------------------------------------------

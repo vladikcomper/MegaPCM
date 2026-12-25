@@ -76,18 +76,19 @@ Here's some tips and rules of thumb for converting samples for old hardware in g
     - This means that certain sample rates result in pitch-perfect playback, while other may have small downsampling errors.
     - "Pitch perfect" rates are (first is "turbo mode" rate, others are "normal mode" rates):
         - **WAV/PCM**: 32000 Hz, 25100 Hz, 12550 Hz, 6275 Hz
-        - **DPCM/DPCM-HQ**: 25800 Hz, 20600 Hz, 10300 Hz, 5150 Hz
+        - **DPCM/DPCM-HQ**: 39200 Hz, 25650 Hz, 12825 Hz, 6410 Hz
 
 - **Sample Conversion: Stereo to Mono can be clunky**
     - Any music that overuses stereo (e.g. altering between left, center and right) may result in subpar sound when averaged to mono;
     - Awkward results are often related to channel mixing, where anything exclusive to left or right channel will be effectively cut to 50% of volume;
     - Sometimes it's worth seeing if picking a single channel (e.g. only left or right) or specific mixing algorithm gives better results.
 
-- **Sample Conversion: There will be dithering**
+- **Sample Conversion: Watch out for dithering**
     - All sound converters utilize dithering by default when converting to 8-bit PCM.
     - Think of it like image dithering: have you seen old GIFs with checkerboard pixels? Just like images may emulate more colors with dithering, sounds may emulate higher dynamic range.
     - However, dithering may introduce a noticable noise ("hissing"), especially at lower sample rates.
-    - Some tools like Audacity and SOX allow you to disable dithering. It's generally discouraged, **do it at your own risk!** Samples without dither will sound "clear" (without hissing), but there may be really noticable distortions. Only robotic and chip-tune samples may sound good with this.
+    - Some tools like Audacity allow you to disable dithering. Samples without dither will sound "clearer" (without hissing), though they can be lack of depth.
+    - For DPCM-HQ conversion **it's recommended to disable dithering**, because added noise amplifies compression artifacts; for PCM, choose at your discretion.
 
 ## Converting to 8-bit PCM
 

@@ -20,14 +20,12 @@ It's recommended to `megapcm-viz` from terminal to see driver's debug output.
 
 - **`Enter`** - Play sample
     - Note that SFX samples have high priority and won't allow other normal samples to play.
-- **`Left` / `Right`** - Change sample
-- **`Up` / `Down`** - Change SFX volume
-    - Hold `Shift` to change normal sample volume
+- **`Up` / `Down`** - Change selected option (Sample / Pitch / Volume etc)
+- **`Left` / `Right`** - Change value of selected option
 - **`Esc`** - Stop playback
 - **`p`** - Pause/unpause playback
-- **`[` / `]` / `\`** - change initial SFX panning (left, right, center)
-    - Only applies to new samples;
-    - Hold `Shift` to change normal sample panning.
+- **`r`** - Toggle between NTSC/PAL regions
+- **`q`** - Quit
 
 ## Vizualizations
 

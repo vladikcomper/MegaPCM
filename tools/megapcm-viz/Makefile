@@ -29,4 +29,4 @@ z80vm:
 	$(MAKE) -C ../../lib/z80vm
 
 clean:
-	rm megapcm-viz $(OBJ_FILES)
+	rm -f megapcm-viz $(OBJ_FILES)
